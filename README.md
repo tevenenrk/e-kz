@@ -1,6 +1,6 @@
 # Zdrowie dzieci – dziennik chorób 🩺
 
-Aplikacja na telefon (PWA – instaluje się z przeglądarki na ekran główny) do notowania:
+Aplikacja na telefon – plik APK na Androida albo aplikacja webowa (PWA) instalowana z przeglądarki na ekran główny (także iPhone) do notowania:
 
 - **chorób** każdego z dzieci (co, od kiedy do kiedy, notatki/diagnoza),
 - **objawów dzień po dniu** wraz z **oceną nasilenia w skali 1–5** (1 – bardzo łagodne … 5 – bardzo silne) i najwyższą temperaturą,
@@ -27,7 +27,34 @@ zachowywana jest nowsza wartość każdego pola osobno (np. jeden rodzic zmienia
 Usunięcia też są przenoszone. Import można powtarzać – nic się nie zdubluje.
 Aplikacja pokazuje, ile zmian nie zostało jeszcze wysłanych na drugi telefon.
 
-## Instalacja na telefonie
+## Aplikacja na Androida (APK)
+
+Gotowy plik: [`apk/zdrowie-dzieci.apk`](apk/zdrowie-dzieci.apk) – nie wymaga internetu ani hostingu.
+
+1. Pobierz plik APK na telefon (np. z GitHuba albo wyślij go sobie WhatsAppem/mailem).
+2. Otwórz go i zezwól na instalację z tego źródła („Zainstaluj nieznane aplikacje”).
+3. Gotowe – ikona „Zdrowie dzieci” pojawi się na ekranie głównym.
+
+W wersji APK:
+- **Wyślij plik** otwiera systemowe „Udostępnij” (WhatsApp, Messenger, e-mail, Bluetooth…),
+- otrzymany plik `.json` można otworzyć bezpośrednio („Otwórz za pomocą → Zdrowie dzieci”) – import uruchomi się sam,
+- **Zapisz plik** pozwala wybrać folder na telefonie, przycisk Wstecz działa jak w zwykłej aplikacji.
+
+Dane w APK są oddzielne od danych wersji przeglądarkowej – w razie przesiadki zrób eksport/import.
+
+### Budowanie APK
+
+```bash
+cd android
+echo "sdk.dir=/ścieżka/do/android-sdk" > local.properties
+gradle assembleRelease     # wynik: app/build/outputs/apk/release/app-release.apk
+```
+
+Przy budowaniu kopiowany jest aktualny `index.html` z katalogu głównego. Aktualizacje muszą być podpisane **tym samym kluczem**
+(`android/zdrowie-dzieci-release.keystore` + `android/keystore.properties`, celowo poza repozytorium) – inaczej Android
+nie pozwoli zainstalować nowej wersji na starą. Przed każdą nową wersją zwiększ `versionCode` w `android/app/build.gradle`.
+
+## Instalacja jako aplikacja webowa (Android i iPhone)
 
 Aplikację trzeba raz umieścić pod adresem https (dowolny darmowy hosting plików statycznych), np.:
 

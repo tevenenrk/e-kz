@@ -144,6 +144,7 @@ ol.steps li{margin-bottom:4px}
 'use strict';
 /* ================== Stałe ================== */
 const KEY = 'zdrowie-dzieci-v1';
+const AND = window.Android || null; // most do natywnej aplikacji Androida (APK)
 const APP_ID = 'zdrowie-dzieci';
 const COLS = ['children', 'illnesses', 'days', 'doses'];
 const COLORS = ['#5b6cff', '#ff5d8f', '#20b486', '#ff9f1c', '#9b5de5', '#00a6d6', '#e05d3a', '#7a8b99'];
@@ -330,7 +331,9 @@ function allSymptomNames() {
 let histFilter = 'all';
 const calYear = {};
 
+let currentBack = null;
 function setHeader(title, back) {
+  currentBack = back || null;
   $('#title').textContent = title;
   const b = $('#back');
   b.style.display = back ? 'block' : 'none';
@@ -349,6 +352,13 @@ function render() {
   else html = viewHome();
   $('#app').innerHTML = html;
 }
+// przycisk „Wstecz” w aplikacji Androida: true = obsłużone przez stronę
+window.androidBack = () => {
+  if (!$('#sheet').classList.contains('hidden')) { closeSheet(); return true; }
+  if (currentBack) { location.hash = currentBack; return true; }
+  if ((location.hash.slice(1) || '/') !== '/') { location.hash = '#/'; return true; }
+  return false;
+};
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 
 function pendingBanner() {
@@ -840,6 +850,12 @@ async function exportData(mode) {
   const json = payload();
   const slug = (db.meta.deviceName || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const base = `zdrowie-dzieci-${today()}${slug ? '-' + slug : ''}`;
+  if (AND) {
+    if (mode === 'copy') { AND.copyText(json); markExported(); toast('Skopiowano – wklej w wiadomości do drugiego telefonu'); }
+    else if (mode === 'share') { AND.shareFile(base + '.json', json); markExported(); }
+    else AND.saveFile(base + '.json', json); // po zapisie aplikacja sama wywoła markExported()
+    return;
+  }
   if (mode === 'copy') {
     try { await navigator.clipboard.writeText(json); markExported(); toast('Skopiowano – wklej w wiadomości do drugiego telefonu'); }
     catch (e) { alert('Nie udało się skopiować do schowka.'); }
@@ -899,6 +915,7 @@ async function shareIllness(id) {
   }
   lines.push('', 'Skala nasilenia: 1 – bardzo łagodne … 5 – bardzo silne');
   const text = lines.join('\n');
+  if (AND) { AND.shareText(il.title, text); return; }
   if (navigator.share) { try { await navigator.share({ title: il.title, text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(text); toast('Podsumowanie skopiowane do schowka'); }
   catch (e) { alert(text); }
@@ -908,7 +925,7 @@ async function shareIllness(id) {
 render();
 setInterval(() => { if ($('#sheet').classList.contains('hidden')) render(); }, 60000); // odświeżanie „x min temu”
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!AND && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>

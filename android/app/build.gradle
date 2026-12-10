@@ -1,0 +1,62 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Plik z hasłami do klucza podpisu (nie trafia do repozytorium).
+def ksProps = new Properties()
+def ksFile = rootProject.file('keystore.properties')
+if (ksFile.exists()) ksFile.withInputStream { ksProps.load(it) }
+
+android {
+    namespace 'pl.zdrowiedzieci'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'pl.zdrowiedzieci'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        release {
+            if (ksFile.exists()) {
+                storeFile rootProject.file(ksProps['storeFile'])
+                storePassword ksProps['storePassword']
+                keyAlias ksProps['keyAlias']
+                keyPassword ksProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ksFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Aplikacja webowa z katalogu głównego repozytorium jest kopiowana do assets przy każdym budowaniu.
+    sourceSets {
+        main.assets.srcDirs += layout.buildDirectory.dir('webassets')
+    }
+}
+
+def copyWeb = tasks.register('copyWebAssets', Copy) {
+    from(rootProject.file('..')) {
+        include 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'
+    }
+    into layout.buildDirectory.dir('webassets')
+}
+tasks.named('preBuild') { dependsOn copyWeb }
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.13.1'
+}

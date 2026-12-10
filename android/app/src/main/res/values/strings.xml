@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Zdrowie dzieci</string>
+    <string name="import_label">Importuj do Zdrowie dzieci</string>
+</resources>
