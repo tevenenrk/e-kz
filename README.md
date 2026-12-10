@@ -14,9 +14,54 @@ Wgląd w historię:
 - historia wszystkich chorób z filtrem po dziecku,
 - przycisk „Udostępnij” – tekstowe podsumowanie choroby (np. dla lekarza).
 
-## Wymiana danych między dwoma telefonami
+## Synchronizacja na żywo między telefonami ⚡
 
-Dane są przechowywane **tylko na telefonie** (nic nie trafia na serwer). Wymiana odbywa się plikiem:
+Zmiana na jednym telefonie pojawia się na drugim po kilku sekundach (gdy aplikacja jest otwarta;
+w przeciwnym razie zaraz po jej otwarciu). Bez internetu można normalnie notować – zmiany wyślą się później.
+
+Pośrednikiem jest darmowa baza **Firebase Realtime Database** (Google). Każdy wpis jest **szyfrowany na telefonie**
+(AES-GCM) kluczem z kodu parowania – w bazie leżą wyłącznie zaszyfrowane bloki, Google nie widzi treści.
+
+### Jednorazowa konfiguracja (ok. 5 minut, na jednym telefonie)
+
+1. Wejdź na https://console.firebase.google.com i zaloguj się kontem Google → **Utwórz projekt** (np. „zdrowie-dzieci”, Analytics można wyłączyć).
+2. Menu **Kompilacja → Realtime Database → Utwórz bazę danych**, lokalizacja **Belgia (europe-west1)**, tryb **zablokowany**.
+3. Zakładka **Reguły** → zastąp treść poniższymi regułami (w aplikacji jest przycisk „Kopiuj reguły”) → **Opublikuj**.
+4. Zakładka **Dane** → skopiuj adres bazy (`https://…firebasedatabase.app`).
+5. W aplikacji: **Wymiana danych → Pierwsza konfiguracja** → wklej adres → **Połącz**.
+6. Aplikacja pokaże **kod parowania** → **Wyślij** go na drugi telefon; tam **Wymiana danych → Mam kod z drugiego telefonu** → wklej → **Połącz**
+   (w APK wystarczy udostępnić kod bezpośrednio do aplikacji „Zdrowie dzieci”).
+
+Dane, które były już na obu telefonach, zostaną połączone. W nagłówku widać stan: *na żywo* / *offline* / *błąd*.
+
+```json
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "families": {
+      "$fid": {
+        ".read": "$fid.length >= 40",
+        ".write": "$fid.length >= 40",
+        "$col": {
+          ".validate": "$col.matches(/^(children|illnesses|days|doses)$/)",
+          "$id": {
+            ".validate": "newData.hasChildren(['v', 't']) && newData.child('v').isString() && newData.child('v').val().length < 100000 && newData.child('t').isNumber()"
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+Bezpieczeństwo: dostęp do danych daje wyłącznie kod parowania (z niego wyliczany jest losowy, niemożliwy do odgadnięcia
+identyfikator rodziny oraz klucz szyfrujący). Nie udostępniaj kodu nikomu poza drugim rodzicem.
+Darmowy plan Firebase (Spark) wystarcza z ogromnym zapasem.
+
+## Ręczna wymiana danych plikiem (kopia zapasowa)
+
+Bez włączonej synchronizacji dane są przechowywane **tylko na telefonie**. Można je też wymieniać plikiem (działa zawsze, także jako kopia zapasowa):
 
 1. Telefon A → zakładka **Wymiana danych** → **Wyślij plik** (np. przez WhatsApp, Messenger, e-mail).
 2. Telefon B → **Wybierz plik** i wskaż otrzymany plik (lub „Kopiuj jako tekst” / „Wklej tekst”).

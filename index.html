@@ -28,6 +28,12 @@ button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--primary);text-decoration:none}
 header#top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;background:var(--bg)}
 header#top h1{font-size:21px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#syncDot{display:none;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--muted);background:var(--card);box-shadow:var(--shadow);padding:6px 10px;border-radius:999px;white-space:nowrap}
+#syncDot i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;word-break:break-all;min-height:90px}
+details.help summary{cursor:pointer;font-weight:600;color:var(--primary);margin-top:10px}
+details.help ol{padding-left:20px;font-size:14.5px}
+details.help li{margin-bottom:6px}
 #back{border:0;background:var(--card);box-shadow:var(--shadow);width:38px;height:38px;border-radius:12px;font-size:24px;line-height:1;display:none;cursor:pointer}
 main#app{padding:4px 14px calc(150px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
 nav#nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;background:var(--card);border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom)}
@@ -129,7 +135,7 @@ ol.steps li{margin-bottom:4px}
 </style>
 </head>
 <body>
-<header id="top"><button id="back" aria-label="Wstecz">‹</button><h1 id="title">Zdrowie dzieci</h1></header>
+<header id="top"><button id="back" aria-label="Wstecz">‹</button><h1 id="title">Zdrowie dzieci</h1><a id="syncDot" href="#/data" title="Synchronizacja"></a></header>
 <main id="app"></main>
 <nav id="nav">
   <a href="#/" data-nav="home"><span>👨‍👩‍👧</span>Dzieci</a>
@@ -244,11 +250,12 @@ function upsert(c, rec) {
   rec.updatedAt = now;
   if (i >= 0) db[c][i] = rec; else db[c].push(rec);
   db.meta.pending++;
+  markDirty(c, rec.id);
   save();
 }
 function tomb(c, id) {
   const i = db[c].findIndex(r => r.id === id);
-  if (i >= 0) { db[c][i] = { id, deleted: true, updatedAt: Date.now() }; db.meta.pending++; }
+  if (i >= 0) { db[c][i] = { id, deleted: true, updatedAt: Date.now() }; db.meta.pending++; markDirty(c, id); }
 }
 function removeChild(id) {
   for (const il of live('illnesses').filter(i => i.childId === id)) removeIllness(il.id, true);
@@ -265,13 +272,16 @@ function removeIllness(id, noSave) {
    - w istniejących rekordach każde pole bierze nowszą wartość (wg znacznika czasu pola),
    - usunięcie wygrywa, jeśli nastąpiło później niż ostatnia zmiana na drugim telefonie. */
 function mergeRec(L, R) {
-  if (L.deleted || R.deleted) return R.updatedAt > L.updatedAt ? R : L;
+  if (L.deleted || R.deleted) {
+    if (R.updatedAt !== L.updatedAt) return R.updatedAt > L.updatedAt ? R : L;
+    return R.deleted && !L.deleted ? R : L;
+  }
   const out = { ...L, ft: { ...(L.ft || {}) } };
   let changed = false;
   for (const k of new Set([...Object.keys(L), ...Object.keys(R)])) {
     if (META_KEYS.includes(k)) continue;
     const tl = L.ft ? (L.ft[k] || 0) : L.updatedAt, tr = R.ft ? (R.ft[k] || 0) : R.updatedAt;
-    if (tr > tl) {
+    if (tr > tl || (tr === tl && tr > 0 && String(JSON.stringify(R[k])) > String(JSON.stringify(L[k])))) {
       if (k in R) out[k] = R[k]; else delete out[k];
       out.ft[k] = tr;
       if (JSON.stringify(R[k]) !== JSON.stringify(L[k])) changed = true;
@@ -286,12 +296,13 @@ function merge(data) {
     for (const r of (Array.isArray(data[c]) ? data[c] : [])) {
       if (!r || typeof r !== 'object' || typeof r.id !== 'string' || typeof r.updatedAt !== 'number') continue;
       const i = db[c].findIndex(x => x.id === r.id);
-      if (i < 0) { db[c].push(r); if (!r.deleted) res.added++; continue; }
+      if (i < 0) { db[c].push(r); markDirty(c, r.id); if (!r.deleted) res.added++; continue; }
       const L = db[c][i], m = mergeRec(L, r);
       if (m === L) continue;
       if (m.deleted && !L.deleted) res.deleted++;
       else if (JSON.stringify({ ...m, ft: 0, updatedAt: 0 }) !== JSON.stringify({ ...L, ft: 0, updatedAt: 0 })) res.updated++;
       db[c][i] = m;
+      markDirty(c, r.id);
     }
   }
   save();
@@ -362,7 +373,7 @@ window.androidBack = () => {
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 
 function pendingBanner() {
-  if (!db.meta.pending || !live('children').length) return '';
+  if (db.meta.sync || !db.meta.pending || !live('children').length) return '';
   return `<a class="banner" href="#/data">🔄 <span class="grow">Zmiany do wysłania na drugi telefon: <b>${db.meta.pending}</b>. <b>Wyślij teraz →</b></span></a>`;
 }
 
@@ -590,7 +601,17 @@ function viewHistory() {
 function viewData() {
   setHeader('Wymiana danych');
   const le = db.meta.lastExport, li = db.meta.lastImport;
-  let h = `<div class="card"><div class="title">📤 Wyślij dane na drugi telefon</div>
+  let h = db.meta.sync ? `<div class="card"><div class="title">⚡ Synchronizacja na żywo</div>
+    <p class="small" id="syncStatus" style="margin:8px 0 0">${syncStatusText()}</p>
+    <div class="btns"><button class="btn primary" data-action="sync-code">Połącz kolejny telefon</button></div>
+    <div class="btns"><button class="btn danger" data-action="sync-off">Wyłącz synchronizację na tym telefonie</button></div></div>
+    <h2>Kopia zapasowa / ręczna wymiana</h2>`
+  : `<div class="card"><div class="title">⚡ Synchronizacja na żywo</div>
+    <p class="small muted" style="margin:6px 0 0">Zmiana na jednym telefonie pojawia się na drugim po kilku sekundach. Dane są <b>szyfrowane na telefonie</b> – serwer przechowuje tylko szyfrogram, a klucz znają wyłącznie Wasze telefony.</p>
+    <div class="btns"><button class="btn primary" data-action="sync-join">Mam kod z drugiego telefonu</button></div>
+    <div class="btns"><button class="btn" data-action="sync-setup">Pierwsza konfiguracja</button></div></div>
+    <h2>Ręczna wymiana plikiem</h2>`;
+  h += `<div class="card"><div class="title">📤 Wyślij dane na drugi telefon</div>
     <p class="muted small" style="margin:6px 0 0">${db.meta.pending ? `<b style="color:var(--warn)">${db.meta.pending} ${plural(db.meta.pending, 'zmiana', 'zmiany', 'zmian')}</b> od ostatniego wysłania.` : 'Brak nowych zmian.'}
     ${le ? 'Ostatnio wysłano: ' + new Date(le).toLocaleString('pl-PL') : ''}</p>
     <div class="btns"><button class="btn primary" data-action="export">Wyślij plik</button></div>
@@ -784,9 +805,53 @@ const A = {
       <textarea class="inp" name="txt" style="min-height:160px" required></textarea>
       <div class="sheet-actions"><span class="sp"></span><button type="button" class="btn" data-action="close">Anuluj</button><button class="btn primary">Importuj</button></div></form>`);
   },
+  'sync-setup': () => {
+    F = { type: 'sync-setup' };
+    openSheet(`<h3>Pierwsza konfiguracja</h3>
+      <p class="small muted" style="margin-top:0">Robisz to tylko raz, na jednym telefonie. Drugi telefon połączysz potem kodem.</p>
+      <details class="help" open><summary>Jak założyć darmową bazę (ok. 5 minut)</summary><ol>
+      <li>Wejdź na <b>console.firebase.google.com</b> i zaloguj się kontem Google.</li>
+      <li><b>Utwórz projekt</b> (dowolna nazwa, np. „zdrowie-dzieci”; Google Analytics możesz wyłączyć).</li>
+      <li>W menu po lewej: <b>Kompilacja → Realtime Database → Utwórz bazę danych</b>. Lokalizacja: <b>Belgia (europe-west1)</b>, tryb: <b>zablokowany</b>.</li>
+      <li>W zakładce <b>Reguły</b> zastąp całą treść regułami z przycisku poniżej i kliknij <b>Opublikuj</b>.<br>
+        <button type="button" class="btn sm" style="margin-top:6px" data-action="sync-copy-rules">📋 Kopiuj reguły</button></li>
+      <li>W zakładce <b>Dane</b> skopiuj adres bazy (zaczyna się od https:// i kończy na <i>firebasedatabase.app</i>) i wklej go poniżej.</li></ol></details>
+      <form data-form="sync-setup"><label class="f">Adres bazy danych <input name="url" required inputmode="url" autocomplete="off" placeholder="https://…firebasedatabase.app"></label>
+      <div class="sheet-actions"><span class="sp"></span><button type="button" class="btn" data-action="close">Anuluj</button><button class="btn primary" type="submit">Połącz</button></div></form>`);
+  },
+  'sync-copy-rules': () => copyText(FIREBASE_RULES, 'Reguły skopiowane – wklej je w Firebase'),
+  'sync-join': () => {
+    F = { type: 'sync-join' };
+    openSheet(`<h3>Połącz z drugim telefonem</h3><form data-form="sync-join">
+      <p class="small muted" style="margin-top:0">Na telefonie, który już ma włączoną synchronizację: <b>Wymiana danych → Połącz kolejny telefon</b> i wyślij kod tutaj (np. WhatsAppem). Potem wklej go poniżej.</p>
+      <textarea class="inp code" name="code" required placeholder="ZD1:…"></textarea>
+      <p class="small muted">Dane z obu telefonów zostaną połączone – nic nie zginie.</p>
+      <div class="sheet-actions"><span class="sp"></span><button type="button" class="btn" data-action="close">Anuluj</button><button class="btn primary" type="submit">Połącz</button></div></form>`);
+  },
+  'sync-code': () => {
+    const code = pairCode();
+    openSheet(`<h3>Kod parowania</h3>
+      <p class="small muted" style="margin-top:0">Wyślij ten kod na drugi telefon i tam wybierz <b>Wymiana danych → Mam kod z drugiego telefonu</b>.
+      W aplikacji na Androida wystarczy też udostępnić kod bezpośrednio do „Zdrowie dzieci”.</p>
+      <textarea class="inp code" readonly>${esc(code)}</textarea>
+      <p class="small" style="color:var(--danger)">⚠️ Kod daje pełny dostęp do danych dzieci – wysyłaj go tylko do zaufanej osoby.</p>
+      <div class="sheet-actions"><button type="button" class="btn" data-action="close">Zamknij</button><span class="sp"></span>
+      <button type="button" class="btn" data-action="sync-copy-code">Kopiuj</button><button type="button" class="btn primary" data-action="sync-share-code">Wyślij</button></div>`);
+  },
+  'sync-copy-code': () => copyText(pairCode(), 'Kod skopiowany'),
+  'sync-share-code': async () => {
+    const code = pairCode();
+    if (AND) return AND.shareText('Kod parowania – Zdrowie dzieci', code);
+    if (navigator.share) { try { await navigator.share({ text: code }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    copyText(code, 'Kod skopiowany');
+  },
+  'sync-off': () => {
+    if (!confirm('Wyłączyć synchronizację na tym telefonie? Dane zostaną na telefonie, ale zmiany przestaną być przesyłane.')) return;
+    stopStream(); delete db.meta.sync; delete db.meta.dirty; syncKey = null; save(); setSync('off'); render();
+  },
   wipe: () => {
     if (confirm('Na pewno usunąć WSZYSTKIE dane z tego telefonu? Zrób wcześniej eksport, jeśli chcesz je zachować.') && confirm('Ostatnie potwierdzenie – usunąć wszystko?')) {
-      localStorage.removeItem(KEY); db = load(); save(); location.hash = '#/'; render(); toast('Dane usunięte');
+      stopStream(); localStorage.removeItem(KEY); db = load(); save(); updateSyncUI(); location.hash = '#/'; render(); toast('Dane usunięte');
     }
   },
 };
@@ -834,6 +899,18 @@ document.addEventListener('submit', e => {
   } else if (t === 'dose') {
     const old = F.id ? get('doses', F.id) : {};
     upsert('doses', { ...old, id: F.id || uid(), illnessId: F.illId, childId: F.childId, name: v.name.trim(), dose: v.dose.trim(), at: v.at, notes: v.notes.trim() });
+  } else if (t === 'sync-setup') {
+    const url = normUrl(v.url);
+    if (!url) return alert('To nie wygląda na adres bazy Firebase. Powinien wyglądać tak:\nhttps://nazwa-default-rtdb.europe-west1.firebasedatabase.app');
+    const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Łączenie…';
+    const secret = toB64(crypto.getRandomValues(new Uint8Array(32))).replace(/[+/=]/g, c => ({ '+': '-', '/': '_', '=': '' }[c]));
+    enableSync(url, secret).then(() => { closeSheet(); render(); A['sync-code'](); toast('Synchronizacja włączona'); })
+      .catch(err => { alert(err.message); btn.disabled = false; btn.textContent = 'Połącz'; });
+    return;
+  } else if (t === 'sync-join') {
+    const code = v.code.trim();
+    if (!code.startsWith(PAIR_PREFIX)) return alert('Kod powinien zaczynać się od „ZD1:”.');
+    joinWithCode(code, false); return;
   } else if (t === 'paste') {
     closeSheet(); importText(v.txt); return;
   }
@@ -878,6 +955,7 @@ async function exportData(mode) {
   if (mode === 'share') toast('Plik zapisany w Pobranych – wyślij go na drugi telefon');
 }
 function importText(txt) {
+  if (String(txt).trim().startsWith(PAIR_PREFIX)) return joinWithCode(String(txt).trim(), true);
   let p;
   try { p = JSON.parse(String(txt).trim()); } catch (e) { return alert('To nie jest poprawny plik z danymi aplikacji.'); }
   if (!p || p.app !== APP_ID || !p.data) return alert('Ten plik nie pochodzi z aplikacji „Zdrowie dzieci”.');
@@ -892,6 +970,11 @@ $('#fileIn').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (f) importText(await f.text());
 });
+
+async function copyText(text, msg) {
+  if (AND) { AND.copyText(text); return toast(msg); }
+  try { await navigator.clipboard.writeText(text); toast(msg); } catch (e) { prompt('Skopiuj:', text); }
+}
 
 /* ---------- Udostępnianie podsumowania choroby ---------- */
 async function shareIllness(id) {
@@ -921,8 +1004,215 @@ async function shareIllness(id) {
   catch (e) { alert(text); }
 }
 
+/* ================== Synchronizacja na żywo (Firebase Realtime Database) ==================
+   Każdy rekord jest szyfrowany na telefonie (AES-GCM) kluczem z kodu parowania.
+   Serwer przechowuje tylko: families/<id rodziny>/<kolekcja>/<id rekordu> = { v: szyfrogram, t: czas zmiany }.
+   Zmiany z serwera są scalane tą samą logiką co import pliku (pole po polu, nowsze wygrywa). */
+const PAIR_PREFIX = 'ZD1:';
+const FIREBASE_RULES = `{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "families": {
+      "$fid": {
+        ".read": "$fid.length >= 40",
+        ".write": "$fid.length >= 40",
+        "$col": {
+          ".validate": "$col.matches(/^(children|illnesses|days|doses)$/)",
+          "$id": {
+            ".validate": "newData.hasChildren(['v', 't']) && newData.child('v').isString() && newData.child('v').val().length < 100000 && newData.child('t').isNumber()"
+          }
+        }
+      }
+    }
+  }
+}`;
+let syncState = 'off', syncErr = '', es = null, syncKey = null, syncFid = null, retryT = null, flushT = null, flushing = false, renderT = null;
+const te = new TextEncoder(), td = new TextDecoder();
+const toB64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); };
+const fromB64 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+const hex = buf => [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join('');
+const canon = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((a, x) => (a[x] = v[x], a), {}) : v);
+const syncBase = () => `${db.meta.sync.url}/families/${syncFid}`;
+
+function markDirty(c, id) {
+  if (!db.meta.sync) return;
+  const k = c + '/' + id;
+  db.meta.dirty = db.meta.dirty || [];
+  if (!db.meta.dirty.includes(k)) db.meta.dirty.push(k);
+  scheduleFlush();
+}
+function normUrl(u) {
+  u = String(u || '').trim().replace(/\/+$/, '').replace(/\.json$/, '');
+  if (!/^https:\/\/[a-z0-9.-]+\.(firebasedatabase\.app|firebaseio\.com)$/i.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u)) return null;
+  return u;
+}
+async function deriveKeys(secret) {
+  syncFid = hex(await crypto.subtle.digest('SHA-256', te.encode('fid:' + secret))).slice(0, 48);
+  const raw = await crypto.subtle.digest('SHA-256', te.encode('key:' + secret));
+  syncKey = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+async function encRec(r) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, syncKey, te.encode(JSON.stringify(r))));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+  return toB64(out);
+}
+async function decRec(v) {
+  const b = fromB64(v);
+  return JSON.parse(td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, syncKey, b.slice(12))));
+}
+function setSync(state, err) { syncState = state; syncErr = err || ''; updateSyncUI(); }
+function updateSyncUI() {
+  const d = $('#syncDot');
+  if (!db.meta.sync) { d.style.display = 'none'; }
+  else {
+    const n = (db.meta.dirty || []).length;
+    const m = { online: ['#20b486', n ? 'wysyłanie…' : 'na żywo'], connecting: ['#fbc02d', 'łączenie…'], offline: ['#fb8c00', n ? `offline · ${n}` : 'offline'], error: ['#e53935', 'błąd'] }[syncState] || ['#999', ''];
+    d.style.display = 'inline-flex';
+    d.innerHTML = `<i style="background:${m[0]}"></i>${m[1]}`;
+  }
+  const st = $('#syncStatus'); if (st) st.innerHTML = syncStatusText();
+}
+function syncStatusText() {
+  const n = (db.meta.dirty || []).length;
+  const last = db.meta.lastSync ? ' · ostatnio ' + new Date(db.meta.lastSync).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : '';
+  if (syncState === 'online') return `🟢 <b>Połączono</b> – zmiany docierają na bieżąco${last}`;
+  if (syncState === 'connecting') return '🟡 Łączenie…';
+  if (syncState === 'offline') return `🟠 <b>Brak połączenia</b> – ${n ? n + ' ' + plural(n, 'zmiana czeka', 'zmiany czekają', 'zmian czeka') + ' na wysłanie' : 'zmiany zostaną wysłane po powrocie internetu'}`;
+  if (syncState === 'error') return '🔴 <b>Błąd:</b> ' + esc(syncErr);
+  return '';
+}
+function stopStream() { if (es) { es.close(); es = null; } clearTimeout(retryT); }
+async function startSync() {
+  stopStream();
+  if (!db.meta.sync) { setSync('off'); return; }
+  setSync('connecting');
+  try { await deriveKeys(db.meta.sync.secret); } catch (e) { return setSync('error', 'Ta przeglądarka nie obsługuje szyfrowania (wymagane https).'); }
+  const src = new EventSource(syncBase() + '.json');
+  es = src;
+  let chain = Promise.resolve();
+  const onEvt = (e, isPatch) => {
+    let msg; try { msg = JSON.parse(e.data); } catch (_) { return; }
+    if (!msg || typeof msg.path !== 'string') return;
+    chain = chain.then(() => applyRemote(msg.path, msg.data, isPatch)).catch(err => console.warn('sync', err));
+  };
+  src.addEventListener('put', e => onEvt(e, false));
+  src.addEventListener('patch', e => onEvt(e, true));
+  src.addEventListener('cancel', () => { src.close(); setSync('error', 'Serwer odmówił dostępu – sprawdź reguły bazy w Firebase.'); });
+  src.addEventListener('auth_revoked', () => { src.close(); setSync('error', 'Serwer odmówił dostępu.'); });
+  src.onopen = () => { db.meta.lastSync = Date.now(); save(); setSync('online'); scheduleFlush(0); };
+  src.onerror = () => {
+    if (es !== src) return;
+    if (syncState !== 'error') setSync('offline');
+    if (src.readyState === 2) { clearTimeout(retryT); retryT = setTimeout(startSync, 15000); } // trwale zamknięte – spróbuj ponownie
+  };
+}
+async function applyRemote(path, data, isPatch) {
+  const items = [];
+  const walk = (parts, val) => {
+    if (parts.length === 2) items.push([parts[0], parts[1], val]);
+    else if (parts.length < 2 && val && typeof val === 'object') for (const [k, v] of Object.entries(val)) walk(parts.concat(k.split('/').filter(Boolean)), v);
+  };
+  const base = path.split('/').filter(Boolean);
+  if (isPatch) for (const [k, v] of Object.entries(data || {})) walk(base.concat(k.split('/').filter(Boolean)), v);
+  else walk(base, data);
+  let changed = false;
+  const seen = new Set();
+  for (const [c, id, val] of items) {
+    seen.add(c + '/' + id);
+    if (!COLS.includes(c) || !val || typeof val.v !== 'string') continue;
+    let r; try { r = await decRec(val.v); } catch (e) { continue; } // inny klucz – pomiń
+    if (!r || r.id !== id || typeof r.updatedAt !== 'number') continue;
+    const i = db[c].findIndex(x => x.id === id);
+    if (i < 0) { db[c].push(r); changed = true; continue; }
+    const L = db[c][i], m = mergeRec(L, r);
+    if (m !== L) { db[c][i] = m; changed = true; }
+    if (canon(db[c][i]) !== canon(r)) markDirty(c, id); // ten telefon ma nowsze dane – odeślij scalone
+  }
+  if (!isPatch && base.length === 0) { // pełny stan z serwera: wyślij wszystko, czego tam brakuje
+    for (const c of COLS) for (const r of db[c]) if (!seen.has(c + '/' + r.id)) markDirty(c, r.id);
+  }
+  db.meta.lastSync = Date.now();
+  save();
+  if (changed) { clearTimeout(renderT); renderT = setTimeout(render, 120); }
+  updateSyncUI();
+}
+function scheduleFlush(ms) { clearTimeout(flushT); flushT = setTimeout(flush, ms == null ? 300 : ms); updateSyncUI(); }
+async function flush() {
+  if (!db.meta.sync || !syncKey || flushing) return;
+  const keys = (db.meta.dirty || []).slice(0, 200);
+  if (!keys.length) return updateSyncUI();
+  flushing = true;
+  try {
+    const body = {}, sent = {};
+    for (const k of keys) {
+      const [c, id] = k.split('/');
+      const r = (db[c] || []).find(x => x.id === id);
+      if (!r) { sent[k] = null; continue; }
+      body[k] = { v: await encRec(r), t: r.updatedAt };
+      sent[k] = canon(r);
+    }
+    if (Object.keys(body).length) {
+      const res = await fetch(syncBase() + '.json', { method: 'PATCH', body: JSON.stringify(body) });
+      if (res.status === 401 || res.status === 403) { setSync('error', 'Serwer odmówił zapisu – sprawdź reguły bazy w Firebase.'); return; }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+    }
+    // usuń z kolejki tylko to, co nie zmieniło się w trakcie wysyłania
+    db.meta.dirty = (db.meta.dirty || []).filter(k => {
+      if (!(k in sent)) return true;
+      const [c, id] = k.split('/');
+      const r = (db[c] || []).find(x => x.id === id);
+      return r && sent[k] !== canon(r);
+    });
+    db.meta.lastSync = Date.now();
+    save();
+    if (syncState === 'offline' && es && es.readyState === 1) setSync('online');
+    if (db.meta.dirty.length) scheduleFlush(0);
+  } catch (e) {
+    if (syncState !== 'error') setSync('offline');
+    scheduleFlush(10000);
+  } finally { flushing = false; updateSyncUI(); }
+}
+async function testConnection(url, secret) {
+  const saved = [syncFid, syncKey];
+  await deriveKeys(secret);
+  try {
+    const res = await fetch(`${url}/families/${syncFid}.json?shallow=true`);
+    if (res.status === 401 || res.status === 403) throw new Error('Brak dostępu – wklej reguły bazy w Firebase (krok 3) i kliknij „Opublikuj”.');
+    if (!res.ok) throw new Error('Serwer zwrócił błąd ' + res.status + '. Sprawdź adres bazy.');
+  } catch (e) {
+    [syncFid, syncKey] = saved;
+    throw e.message && !/fetch|network|load/i.test(e.message) ? e : new Error('Nie można połączyć się z bazą. Sprawdź adres i internet.');
+  }
+}
+function pairCode() { return PAIR_PREFIX + btoa(JSON.stringify({ u: db.meta.sync.url, s: db.meta.sync.secret })); }
+async function enableSync(url, secret) {
+  await testConnection(url, secret);
+  db.meta.sync = { url, secret };
+  db.meta.dirty = [];
+  save();
+  await startSync();
+}
+async function joinWithCode(code, ask) {
+  let p;
+  try { p = JSON.parse(atob(code.trim().slice(PAIR_PREFIX.length).replace(/\s+/g, ''))); } catch (e) { return alert('Nieprawidłowy kod parowania.'); }
+  const url = normUrl(p.u);
+  if (!url || typeof p.s !== 'string' || p.s.length < 20) return alert('Nieprawidłowy kod parowania.');
+  if (db.meta.sync && db.meta.sync.secret === p.s) return toast('Ten telefon jest już połączony');
+  if (ask && !confirm('Połączyć ten telefon z drugim telefonem? Dane z obu telefonów zostaną połączone i od teraz będą synchronizowane na bieżąco.')) return;
+  try { await enableSync(url, p.s); closeSheet(); render(); toast('Połączono – dane się synchronizują'); }
+  catch (e) { alert(e.message); }
+}
+
 /* ================== Start ================== */
 render();
+updateSyncUI();
+if (db.meta.sync) startSync();
+window.addEventListener('online', () => { if (db.meta.sync && (!es || es.readyState === 2)) startSync(); else scheduleFlush(0); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && db.meta.sync) { if (!es || es.readyState === 2) startSync(); else scheduleFlush(0); }
+});
 setInterval(() => { if ($('#sheet').classList.contains('hidden')) render(); }, 60000); // odświeżanie „x min temu”
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if (!AND && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
