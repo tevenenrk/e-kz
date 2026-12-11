@@ -7,6 +7,9 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.net.Uri;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
@@ -25,6 +28,7 @@ import androidx.webkit.WebViewAssetLoader;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.lang.ref.WeakReference;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -48,10 +52,20 @@ public class MainActivity extends Activity {
     private String pendingSaveContent;
     private String pendingImport;
     private boolean pageLoaded;
+    private String pendingHash;
+    private static WeakReference<MainActivity> current = new WeakReference<>(null);
+
+    /** Wywoływane po kliknięciu „Podano” w powiadomieniu – jeśli aplikacja jest otwarta, dopisz dawkę od razu. */
+    static void notifyGiven() {
+        MainActivity a = current.get();
+        if (a != null && a.pageLoaded) a.runOnUiThread(() -> a.web.evaluateJavascript("window.pullGiven && pullGiven()", null));
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        current = new WeakReference<>(this);
+        Reminders.ensureChannel(this);
         web = new WebView(this);
         setContentView(web);
 
@@ -86,6 +100,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 pageLoaded = true;
+                if (pendingHash != null) { goHash(pendingHash); pendingHash = null; }
                 if (pendingImport != null) {
                     String c = pendingImport;
                     pendingImport = null;
@@ -183,9 +198,18 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Plik z danymi otwarty z innej aplikacji („Otwórz za pomocą” / „Udostępnij”). */
+    private void goHash(String h) {
+        if (h.matches("#/[a-z0-9/-]*")) web.evaluateJavascript("location.hash=" + JSONObject.quote(h), null);
+    }
+
+    /** Plik z danymi otwarty z innej aplikacji („Otwórz za pomocą” / „Udostępnij”) albo kliknięte powiadomienie. */
     private void handleIncoming(Intent intent) {
         if (intent == null) return;
+        String hash = intent.getStringExtra("hash");
+        if (hash != null) {
+            intent.removeExtra("hash");
+            if (pageLoaded) goHash(hash); else pendingHash = hash;
+        }
         String action = intent.getAction();
         String content = null;
         try {
@@ -232,6 +256,23 @@ public class MainActivity extends Activity {
 
     /** Funkcje dostępne dla strony jako window.Android. */
     private class Bridge {
+        @JavascriptInterface
+        public void setReminders(String json) {
+            Reminders.setData(getApplicationContext(), json);
+        }
+
+        @JavascriptInterface
+        public String takeGiven() {
+            return Reminders.takeGiven(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public void ensureNotifications() {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 7));
+            }
+        }
+
         @JavascriptInterface
         public void shareFile(String name, String content) {
             runOnUiThread(() -> {

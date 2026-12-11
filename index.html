@@ -132,15 +132,55 @@ textarea{min-height:70px;resize:vertical}
 .medsum:first-child{border-top:0}
 ol.steps{padding-left:20px;margin:6px 0;font-size:14.5px}
 ol.steps li{margin-bottom:4px}
+nav#nav a{font-size:11px}
+.chips.wrap{flex-wrap:wrap;overflow:visible;padding-bottom:4px}
+.sevb.gone{opacity:.6;text-decoration:line-through}
+.sevpick button:first-child{flex:.8}
+.hint{background:var(--primary-soft);color:var(--text);border-radius:12px;padding:9px 12px;font-size:13.5px;margin:0 0 10px}
+.sub{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:10px 0 2px}
+.kt{font-size:14px}
+.warn{color:#e08600;font-weight:700}
+.bad{color:var(--danger);font-weight:700}
+.slot{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px dashed var(--border);font-size:14.5px}
+.slot:first-child{border-top:0}
+.slot .tm{font-variant-numeric:tabular-nums;font-weight:700;min-width:44px}
+.slot .tm.late{color:var(--danger)}
+.given{color:var(--ok);font-weight:700;cursor:pointer;white-space:nowrap}
+.prompt{border:2px solid var(--primary)}
+/* kalendarz miesięczny */
+.mgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.mgrid .wd{text-align:center;font-size:11px;color:var(--muted);font-weight:700;padding-bottom:2px}
+.cd{background:var(--card);border-radius:10px;min-height:56px;padding:4px 4px 3px;cursor:pointer;display:flex;flex-direction:column;gap:3px;box-shadow:var(--shadow);min-width:0}
+.cd.out{visibility:hidden}
+.cd.td{outline:2px solid var(--primary)}
+.cd .n{font-size:12px;font-weight:700}
+.cd .dots{display:flex;flex-wrap:wrap;gap:4px;padding-left:1px}
+.cd .dots i{width:9px;height:9px;border-radius:50%;display:block}
+.cd .dots i.ok{background:transparent;border:2px solid;width:9px;height:9px;box-sizing:border-box}
+.cd .mk{font-size:9.5px;line-height:1;margin-top:auto;white-space:nowrap;overflow:hidden}
+/* wykresy */
+svg.lc{width:100%;height:auto;display:block;margin-top:6px}
+svg.lc .gl{stroke:var(--border);stroke-width:1}
+svg.lc .ref{stroke:#e53935;stroke-width:1;stroke-dasharray:3 3;opacity:.6}
+svg.lc .ax{fill:var(--muted);font-size:10px}
+/* menu dodawania */
+.menu{display:flex;flex-direction:column;gap:8px}
+.mi{display:flex;align-items:center;gap:12px;text-align:left;border:1px solid var(--border);background:var(--bg);border-radius:14px;padding:12px;cursor:pointer;width:100%}
+.mi .ic{font-size:26px}
+.mi b{display:block}
+.times{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.times .inp{margin:0;padding:9px 6px;text-align:center}
 </style>
 </head>
 <body>
 <header id="top"><button id="back" aria-label="Wstecz">‹</button><h1 id="title">Zdrowie dzieci</h1><a id="syncDot" href="#/data" title="Synchronizacja"></a></header>
 <main id="app"></main>
 <nav id="nav">
-  <a href="#/" data-nav="home"><span>👨‍👩‍👧</span>Dzieci</a>
-  <a href="#/history" data-nav="history"><span>📅</span>Historia</a>
-  <a href="#/data" data-nav="data"><span>🔄</span>Wymiana danych</a>
+  <a href="#/" data-nav="home"><span>🏠</span>Start</a>
+  <a href="#/calendar" data-nav="cal"><span>📅</span>Kalendarz</a>
+  <a href="#/meds" data-nav="meds"><span>💊</span>Leki</a>
+  <a href="#/measure" data-nav="meas"><span>📈</span>Pomiary</a>
+  <a href="#/data" data-nav="data"><span>🔄</span>Dane</a>
 </nav>
 <div id="sheet" class="sheet hidden"><div class="sheet-bg" data-action="close"></div><div class="sheet-panel" id="sheetBody"></div></div>
 <div id="toast"></div>
@@ -150,11 +190,12 @@ ol.steps li{margin-bottom:4px}
 'use strict';
 /* ================== Stałe ================== */
 const KEY = 'zdrowie-dzieci-v1';
-const AND = window.Android || null; // most do natywnej aplikacji Androida (APK)
 const APP_ID = 'zdrowie-dzieci';
-const COLS = ['children', 'illnesses', 'days', 'doses'];
+const AND = window.Android || null; // most do natywnej aplikacji Androida (APK)
+const COLS = ['children', 'illnesses', 'days', 'doses', 'plans', 'measurements'];
 const COLORS = ['#5b6cff', '#ff5d8f', '#20b486', '#ff9f1c', '#9b5de5', '#00a6d6', '#e05d3a', '#7a8b99'];
-const SEV = [null,
+const SEV = [
+  { l: 'Minęło', c: '#b7bccb' },
   { l: 'Bardzo łagodne', c: '#43a047' },
   { l: 'Łagodne', c: '#9ccc65' },
   { l: 'Umiarkowane', c: '#fbc02d' },
@@ -166,6 +207,15 @@ const DEFAULT_SYMPTOMS = ['Gorączka', 'Katar', 'Kaszel', 'Ból gardła', 'Ból 
 const ILLNESS_SUGGEST = ['Przeziębienie', 'Infekcja wirusowa', 'Grypa', 'Angina', 'Zapalenie gardła',
   'Zapalenie ucha', 'Zapalenie oskrzeli', 'Zapalenie płuc', 'Jelitówka', 'Ospa wietrzna', 'COVID-19',
   'RSV', 'Bostonka', 'Szkarlatyna', 'Zapalenie spojówek', 'Alergia', 'Zapalenie krtani'];
+// rodzaje pomiarów; własne badania mają typ „c:Nazwa”
+const MT = {
+  spo2: { l: 'Saturacja', u: '%', i: '🫁', dec: 0, ref: 95, ph: 'np. 97' },
+  temp: { l: 'Temperatura', u: '°C', i: '🌡️', dec: 1, ref: 38, ph: 'np. 38,2' },
+  bp: { l: 'Ciśnienie', u: 'mmHg', i: '🩸', dec: 0 },
+  pulse: { l: 'Tętno', u: '/min', i: '💓', dec: 0, ph: 'np. 100' },
+};
+const TIMES_PRESET = { 1: ['08:00'], 2: ['08:00', '20:00'], 3: ['08:00', '14:00', '20:00'], 4: ['06:00', '12:00', '18:00', '22:00'],
+  5: ['06:00', '10:00', '14:00', '18:00', '22:00'], 6: ['02:00', '06:00', '10:00', '14:00', '18:00', '22:00'] };
 
 /* ================== Pomocnicze ================== */
 const $ = s => document.querySelector(s);
@@ -173,8 +223,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const localStr = d => `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const today = () => ymd(new Date());
-const nowLocal = () => { const d = new Date(); return `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const nowLocal = () => localStr(new Date());
+const hhmm = () => nowLocal().slice(11);
 const isYmd = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return ymd(d); };
@@ -184,10 +236,12 @@ const fmtDS = s => s ? parseD(s).toLocaleDateString('pl-PL', { day: 'numeric', m
 const fmtWD = s => parseD(s).toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' });
 const fmtMonth = s => { const t = parseD(s).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' }); return t[0].toUpperCase() + t.slice(1); };
 const safeColor = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : COLORS[0];
-const fmtTemp = t => t ? Number(t).toFixed(1).replace('.', ',') + '°C' : '';
+const num = s => { const v = parseFloat(String(s ?? '').replace(',', '.')); return isFinite(v) ? v : null; };
+const fmtNum = (v, dec) => dec == null ? Number(v).toLocaleString('pl-PL', { maximumFractionDigits: 2 }) : Number(v).toFixed(dec).replace('.', ',');
 const dni = n => n === 1 ? '1 dzień' : n + ' dni';
 const plural = (n, one, few, many) => { if (n === 1) return one; const a = n % 10, b = n % 100; return (a >= 2 && a <= 4 && (b < 12 || b > 14)) ? few : many; };
 const norm = s => String(s || '').trim().toLowerCase();
+const relDay = d => d === today() ? 'dziś' : d === addDays(today(), -1) ? 'wczoraj' : fmtWD(d);
 
 function ago(at) {
   const m = Math.round((Date.now() - new Date(at).getTime()) / 6e4);
@@ -196,8 +250,7 @@ function ago(at) {
   if (m < 60) return m + ' min temu';
   const h = Math.floor(m / 60);
   if (h < 24) return h + ' godz.' + (m % 60 ? ' ' + (m % 60) + ' min' : '') + ' temu';
-  const d = Math.floor(h / 24);
-  return dni(d) + ' temu';
+  return dni(Math.floor(h / 24)) + ' temu';
 }
 function age(b) {
   if (!isYmd(b)) return '';
@@ -210,12 +263,14 @@ function age(b) {
   return y + ' ' + plural(y, 'rok', 'lata', 'lat');
 }
 function toast(msg) {
+  if (!msg) return;
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600);
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 3200);
 }
 
 /* ================== Baza danych (localStorage) ================== */
 let db = load();
+let ver = 0; // rośnie przy każdej zmianie danych (unieważnia indeks)
 function load() {
   let d = {};
   try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { d = {}; }
@@ -226,8 +281,10 @@ function load() {
   return d;
 }
 function save() {
+  ver++;
   try { localStorage.setItem(KEY, JSON.stringify(db)); }
   catch (e) { alert('Nie udało się zapisać danych: ' + e.message); }
+  pushReminders();
 }
 const live = c => db[c].filter(r => !r.deleted);
 const get = (c, id) => db[c].find(r => r.id === id && !r.deleted);
@@ -245,7 +302,7 @@ function upsert(c, rec) {
     if (META_KEYS.includes(k) || k === 'by') continue;
     if (JSON.stringify(rec[k]) !== JSON.stringify(old[k])) { rec.ft[k] = now; changed = true; }
   }
-  if (!changed && i >= 0 && !db[c][i].deleted) return; // nic się nie zmieniło
+  if (!changed && i >= 0 && !db[c][i].deleted) return;
   rec.ft.by = now;
   rec.updatedAt = now;
   if (i >= 0) db[c][i] = rec; else db[c].push(rec);
@@ -258,19 +315,11 @@ function tomb(c, id) {
   if (i >= 0) { db[c][i] = { id, deleted: true, updatedAt: Date.now() }; db.meta.pending++; markDirty(c, id); }
 }
 function removeChild(id) {
-  for (const il of live('illnesses').filter(i => i.childId === id)) removeIllness(il.id, true);
-  for (const d of live('doses').filter(d => d.childId === id)) tomb('doses', d.id);
+  for (const c of COLS) if (c !== 'children') for (const r of live(c).filter(r => r.childId === id)) tomb(c, r.id);
   tomb('children', id); save();
 }
-function removeIllness(id, noSave) {
-  for (const d of live('days').filter(d => d.illnessId === id)) tomb('days', d.id);
-  for (const d of live('doses').filter(d => d.illnessId === id)) tomb('doses', d.id);
-  tomb('illnesses', id); if (!noSave) save();
-}
-/* Scalanie danych z drugiego telefonu:
-   - nowe rekordy są dodawane,
-   - w istniejących rekordach każde pole bierze nowszą wartość (wg znacznika czasu pola),
-   - usunięcie wygrywa, jeśli nastąpiło później niż ostatnia zmiana na drugim telefonie. */
+/* Scalanie: nowe rekordy są dodawane, w istniejących każde pole bierze nowszą wartość,
+   usunięcie wygrywa, jeśli nastąpiło później niż ostatnia zmiana na drugim telefonie. */
 function mergeRec(L, R) {
   if (L.deleted || R.deleted) {
     if (R.updatedAt !== L.updatedAt) return R.updatedAt > L.updatedAt ? R : L;
@@ -308,41 +357,315 @@ function merge(data) {
   save();
   return res;
 }
+/* Przeniesienie starszych danych: temperatura z wpisu dnia → osobny pomiar (stałe id, więc oba telefony dadzą to samo). */
+function migrate() {
+  for (const d of live('days')) {
+    if (d.temp == null) continue;
+    const mid = 'm-' + d.id;
+    if (d.temp && !db.measurements.find(m => m.id === mid) && d.childId)
+      upsert('measurements', { id: mid, childId: d.childId, at: d.date + 'T12:00', type: 'temp', v1: +d.temp, notes: '' });
+    const c = { ...d }; delete c.temp; upsert('days', c);
+  }
+}
 
-/* ================== Zapytania ================== */
+/* ================== Indeks (szybkie wyszukiwanie po dziecku i dniu) ================== */
+let _idx = null, _iv = -1;
+const EMPTY = { e: [], m: [], d: [] };
+function idx() {
+  if (_iv === ver && _idx) return _idx;
+  const by = new Map(), ed = {};
+  const g = k => { let o = by.get(k); if (!o) by.set(k, o = { e: [], m: [], d: [] }); return o; };
+  for (const e of live('days')) {
+    if (!e.childId || !isYmd(e.date)) continue;
+    g(e.childId + '|' + e.date).e.push(e);
+    (ed[e.childId] = ed[e.childId] || new Set()).add(e.date);
+  }
+  for (const m of live('measurements')) if (m.at && m.childId) g(m.childId + '|' + m.at.slice(0, 10)).m.push(m);
+  for (const d of live('doses')) if (d.at && d.childId) g(d.childId + '|' + d.at.slice(0, 10)).d.push(d);
+  for (const o of by.values()) {
+    o.e.sort((a, b) => a.updatedAt - b.updatedAt);
+    o.m.sort((a, b) => a.at.localeCompare(b.at));
+    o.d.sort((a, b) => a.at.localeCompare(b.at));
+  }
+  for (const k in ed) ed[k] = [...ed[k]].sort();
+  _idx = { by, ed }; _iv = ver;
+  return _idx;
+}
+const cell = (cid, date) => idx().by.get(cid + '|' + date) || EMPTY;
+const entryDates = cid => idx().ed[cid] || [];
+/* objawy dziecka w danym dniu (gdy wpisów jest kilka – np. z dwóch telefonów – nowszy wygrywa) */
+function effSyms(cid, date) {
+  const m = new Map();
+  for (const e of cell(cid, date).e) for (const s of e.symptoms || []) m.set(s.name, Math.max(0, Math.min(5, +s.sev || 0)));
+  return [...m].map(([name, sev]) => ({ name, sev }));
+}
+const daySev = (cid, date) => Math.max(0, ...effSyms(cid, date).map(s => s.sev));
+const symptomatic = (cid, date) => daySev(cid, date) > 0;
+const dayNotes = (cid, date) => cell(cid, date).e.map(e => e.notes).filter(Boolean);
+const tempMax = (cid, date) => Math.max(0, ...cell(cid, date).m.filter(m => m.type === 'temp').map(m => +m.v1 || 0));
+function prevEntry(cid, date) { const ds = entryDates(cid); for (let i = ds.length - 1; i >= 0; i--) if (ds[i] < date) return ds[i]; return null; }
+/* objawy „przechodzące” z ostatniego wpisu (tylko te z nasileniem > 0) */
+function carry(cid, date) {
+  const p = prevEntry(cid, date);
+  return p ? { from: p, syms: effSyms(cid, p).filter(s => s.sev > 0) } : { from: null, syms: [] };
+}
+
+/* ================== Dzieci / choroby ================== */
 const kids = () => live('children').sort((a, b) => (a.birthDate || '9999').localeCompare(b.birthDate || '9999') || a.name.localeCompare(b.name));
+const kidName = id => (get('children', id) || {}).name || '?';
+const kidColor = id => safeColor((get('children', id) || {}).color);
+function defaultKid() { const ks = kids(); return (ks.find(k => k.id === db.meta.lastKid) || ks[0] || {}).id; }
 const illEnd = i => i.endDate || today();
 const illLen = i => Math.max(1, diffDays(i.startDate, illEnd(i)) + 1);
 const ongoing = i => !i.endDate;
-const daysOf = id => live('days').filter(d => d.illnessId === id);
-const dosesOf = id => live('doses').filter(d => d.illnessId === id).sort((a, b) => b.at.localeCompare(a.at));
 const illsOf = cid => live('illnesses').filter(i => i.childId === cid).sort((a, b) => b.startDate.localeCompare(a.startDate));
-const daySev = d => Math.max(0, ...(d.symptoms || []).map(s => +s.sev || 0));
-const illSev = id => Math.max(0, ...daysOf(id).map(daySev));
-const illMaxTemp = id => Math.max(0, ...daysOf(id).map(d => +d.temp || 0));
+const illsOn = (cid, date) => live('illnesses').filter(i => i.childId === cid && i.startDate <= date && date <= illEnd(i));
+function illRange(il) { const out = [], e = illEnd(il); for (let d = il.startDate; d <= e && out.length < 400; d = addDays(d, 1)) out.push(d); return out; }
+function illSymNames(il) {
+  const m = {};
+  for (const d of illRange(il)) for (const s of effSyms(il.childId, d)) if (s.sev) m[s.name] = Math.max(m[s.name] || 0, s.sev);
+  return Object.entries(m).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+}
+const illTitle = il => (il.title || '').trim() || illSymNames(il).slice(0, 2).join(', ') || 'Choroba';
+const illSev = il => Math.max(0, ...illRange(il).map(d => daySev(il.childId, d)));
+const illMaxTemp = il => Math.max(0, ...illRange(il).map(d => tempMax(il.childId, d)));
+const dosesIn = (cid, a, b) => live('doses').filter(d => d.childId === cid && d.at.slice(0, 10) >= a && d.at.slice(0, 10) <= b);
+
+/* Choroba tworzy się sama: gdy objawy utrzymują się drugi dzień (przerwa ≤ 3 dni),
+   zaczyna się od pierwszego dnia objawów. Gdy objawy minęły (wszystko na 0) – trwająca choroba się kończy.
+   Zwraca komunikat do pokazania albo ''. */
+function streakStart(cid, date) {
+  const ds = entryDates(cid);
+  let s = date, i = ds.indexOf(date);
+  while (i > 0 && diffDays(ds[i - 1], s) <= 3 && symptomatic(cid, ds[i - 1])) s = ds[--i];
+  return s;
+}
+function autoIllness(cid, D) {
+  if (symptomatic(cid, D)) {
+    if (illsOn(cid, D).length) return '';
+    const soon = live('illnesses').find(i => i.childId === cid && i.startDate > D && diffDays(D, i.startDate) <= 3);
+    if (soon) { upsert('illnesses', { ...soon, startDate: D }); return ''; }
+    const P = prevEntry(cid, D);
+    if (!P || diffDays(P, D) > 3 || !symptomatic(cid, P)) return '';
+    const cov = illsOn(cid, P)[0];
+    if (cov) { const c = { ...cov }; delete c.endDate; upsert('illnesses', c); return 'Choroba trwa dalej'; }
+    const start = streakStart(cid, P);
+    upsert('illnesses', { id: uid(), childId: cid, title: '', startDate: start, notes: '', auto: true });
+    return `Objawy się utrzymują – zapisano chorobę od ${fmtDS(start)}`;
+  }
+  const on = live('illnesses').find(i => i.childId === cid && ongoing(i) && i.startDate <= D);
+  if (!on) return '';
+  let end = on.startDate;
+  for (const d of entryDates(cid)) if (d >= on.startDate && d < D && symptomatic(cid, d)) end = d;
+  upsert('illnesses', { ...on, endDate: end });
+  return `Choroba zakończona – ostatni dzień objawów: ${fmtDS(end)}`;
+}
+/* pytania „Czy objawy nadal występują?” */
+function prompts() {
+  const t = today(), out = [];
+  for (const k of kids()) {
+    const last = entryDates(k.id).filter(d => d <= t).pop();
+    if (!last || last === t || diffDays(last, t) > 14) continue;
+    const syms = effSyms(k.id, last).filter(s => s.sev > 0);
+    if (syms.length) out.push({ k, last, syms });
+  }
+  return out;
+}
+
+/* ================== Leki: plany i dawki ================== */
+const planEnd = p => p.days ? addDays(p.startDate, p.days - 1) : null;
+function planSlots(p, date) {
+  if (date < p.startDate) return [];
+  const e = planEnd(p);
+  if (e && date > e) return [];
+  return (p.times || []).map(t => `${date}T${t}`).filter(s => !(p.stoppedAt && s >= p.stoppedAt) && !(p.from && s < p.from));
+}
+function planRunning(p) {
+  if (p.stoppedAt && p.stoppedAt <= nowLocal()) return false;
+  const e = planEnd(p);
+  return !e || e >= today();
+}
+const slotDose = (p, slot) => live('doses').find(d => d.planId === p.id && d.slot === slot);
+function slotsOn(date, cid) {
+  const out = [];
+  for (const p of live('plans')) {
+    if (cid && p.childId !== cid) continue;
+    for (const s of planSlots(p, date)) out.push({ p, slot: s, dose: slotDose(p, s) });
+  }
+  return out.sort((a, b) => a.slot.localeCompare(b.slot));
+}
+function planDesc(p) {
+  const e = planEnd(p), t = today();
+  const when = (p.times || []).length ? `${p.times.length}× dziennie: ${p.times.join(', ')}` : 'doraźnie';
+  let per = `od ${fmtDS(p.startDate)} ` + (p.stoppedAt ? `· odwołany ${fmtDS(p.stoppedAt.slice(0, 10))}` : e ? `do ${fmtDS(e)}` : 'do odwołania');
+  if (planRunning(p) && p.startDate <= t) per += e ? ` · dzień ${diffDays(p.startDate, t) + 1} z ${p.days}` : ` · dzień ${diffDays(p.startDate, t) + 1}`;
+  return esc(when) + '<br>' + per;
+}
+function giveSlot(planId, slot) {
+  const p = get('plans', planId);
+  if (!p || slotDose(p, slot)) return;
+  const at = slot.slice(0, 10) === today() ? nowLocal() : slot;
+  upsert('doses', { id: uid(), childId: p.childId, planId: p.id, slot, name: p.name, dose: p.dose || '', at, notes: '' });
+  render(); toast(`Zapisano: ${p.name} – ${kidName(p.childId)}`);
+}
+/* przypomnienia w aplikacji na Androida */
+let remT = null;
+function pushReminders() {
+  if (!AND || !AND.setReminders) return;
+  clearTimeout(remT);
+  remT = setTimeout(() => {
+    const plans = live('plans').filter(p => (p.times || []).length && planRunning(p)).map(p => ({
+      id: p.id, title: `💊 ${kidName(p.childId)}: ${p.name}`, text: [p.dose, p.notes].filter(Boolean).join(' · '),
+      times: p.times, start: p.startDate, end: planEnd(p) || '', stop: p.stoppedAt || '', from: p.from || '' }));
+    const since = addDays(today(), -2);
+    const done = live('doses').filter(d => d.planId && d.slot && d.slot >= since).map(d => d.planId + '|' + d.slot);
+    try { AND.setReminders(JSON.stringify({ plans, done })); } catch (e) { }
+  }, 400);
+}
+/* „Podano” kliknięte w powiadomieniu Androida */
+function pullGiven() {
+  if (!AND || !AND.takeGiven) return;
+  let g = [];
+  try { g = JSON.parse(AND.takeGiven() || '[]'); } catch (e) { g = []; }
+  let n = 0;
+  for (const x of g) {
+    const p = get('plans', x.planId);
+    if (!p || slotDose(p, x.slot)) continue;
+    upsert('doses', { id: uid(), childId: p.childId, planId: p.id, slot: x.slot, name: p.name, dose: p.dose || '', at: x.at || nowLocal(), notes: '' });
+    n++;
+  }
+  if (n) render();
+}
+/* przypomnienia w przeglądarce (tylko gdy aplikacja jest otwarta) */
+const notified = new Set();
+function browserReminders() {
+  if (AND || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const now = nowLocal(), from = localStr(new Date(Date.now() - 10 * 6e4));
+  for (const s of slotsOn(today())) {
+    const key = s.p.id + '|' + s.slot;
+    if (s.dose || s.slot > now || s.slot < from || notified.has(key)) continue;
+    notified.add(key);
+    const title = `💊 ${kidName(s.p.childId)}: ${s.p.name}`, body = `${s.p.dose || ''} – godz. ${s.slot.slice(11)}`;
+    (navigator.serviceWorker && navigator.serviceWorker.getRegistration ? navigator.serviceWorker.getRegistration() : Promise.resolve(null))
+      .then(r => r ? r.showNotification(title, { body, tag: key }) : new Notification(title, { body }))
+      .catch(() => { try { new Notification(title, { body }); } catch (e) { } });
+  }
+}
+
+/* ================== Pomiary ================== */
+const mtLabel = t => MT[t] ? MT[t].l : String(t).replace(/^c:/, '');
+const mtIcon = t => MT[t] ? MT[t].i : '📋';
+const mUnit = m => MT[m.type] ? MT[m.type].u : (m.unit || '');
+function mVal(m) {
+  if (m.type === 'bp') return `${m.v1 ?? '?'}/${m.v2 ?? '?'}`;
+  if (m.v1 != null && m.v1 !== '') return fmtNum(m.v1, MT[m.type] ? MT[m.type].dec : null);
+  return m.text || '';
+}
+function mCls(m) {
+  if (m.type === 'spo2') return m.v1 < 92 ? 'bad' : m.v1 < 95 ? 'warn' : '';
+  if (m.type === 'temp') return m.v1 >= 39 ? 'bad' : m.v1 >= 38 ? 'warn' : '';
+  return '';
+}
+const customTypes = () => [...new Set(live('measurements').map(m => m.type).filter(t => t && !MT[t]))];
+
+/* ================== Elementy widoków ================== */
 function avatar(k, sm) {
   const n = k ? k.name : '?';
   return `<span class="av${sm ? ' sm' : ''}" style="background:${safeColor(k && k.color)}">${esc((n || '?').trim()[0] || '?').toUpperCase()}</span>`;
 }
+const kidTag = cid => `<span class="kt" style="color:${kidColor(cid)}">●</span> <b>${esc(kidName(cid))}</b> · `;
 function sevBadge(sev) {
-  if (!sev) return '';
-  return `<span class="sevb"><span class="dot" style="background:${SEV[sev].c}"></span>${SEV[sev].l}</span>`;
+  return sev ? `<span class="sevb"><span class="dot" style="background:${SEV[sev].c}"></span>${SEV[sev].l}</span>` : '';
 }
-function symChips(d) {
-  return (d.symptoms || []).slice().sort((a, b) => b.sev - a.sev).map(s =>
-    `<span class="sevb"><span class="dot" style="background:${(SEV[s.sev] || SEV[1]).c}"></span>${esc(s.name)} <span class="muted small">${s.sev}/5</span></span>`).join('');
+function symChips(syms, hideZero) {
+  return syms.slice().sort((a, b) => b.sev - a.sev).map(s => s.sev
+    ? `<span class="sevb"><span class="dot" style="background:${SEV[s.sev].c}"></span>${esc(s.name)} <span class="muted small">${s.sev}/5</span></span>`
+    : (hideZero ? '' : `<span class="sevb gone">${esc(s.name)}</span>`)).join('');
 }
-function allSymptomNames() {
-  const set = new Set(DEFAULT_SYMPTOMS);
-  for (const d of live('days')) for (const s of d.symptoms || []) set.add(s.name);
-  return [...set];
+function mRow(m, withKid, withDate) {
+  return `<div class="dose" data-action="meas-form" data-id="${m.id}"><span class="tm">${withDate ? fmtDS(m.at.slice(0, 10)) + ' ' : ''}${m.at.slice(11, 16)}</span>
+    <span class="grow">${withKid ? kidTag(m.childId) : ''}${mtIcon(m.type)} ${esc(mtLabel(m.type))}: <b class="${mCls(m)}">${esc(mVal(m))}</b> <span class="muted small">${esc(mUnit(m))}</span>${m.type === 'bp' && m.v3 ? ` <span class="muted small">· tętno ${esc(m.v3)}</span>` : ''}
+    ${m.notes ? `<div class="muted small">${esc(m.notes)}</div>` : ''}</span></div>`;
+}
+function doseRow(d, withKid, withDate) {
+  return `<div class="dose" data-action="dose-form" data-id="${d.id}"><span class="tm">${withDate ? fmtDS(d.at.slice(0, 10)) + ' ' : ''}${d.at.slice(11, 16)}</span>
+    <span class="grow">${withKid ? kidTag(d.childId) : ''}💊 <b>${esc(d.name)}</b> ${esc(d.dose || '')}${d.notes ? `<div class="muted small">${esc(d.notes)}</div>` : ''}</span></div>`;
+}
+function slotRow(s, withKid) {
+  const late = !s.dose && s.slot < localStr(new Date(Date.now() - 30 * 6e4));
+  return `<div class="slot"><span class="tm ${late ? 'late' : ''}">${s.slot.slice(11)}</span>
+    <span class="grow">${withKid ? kidTag(s.p.childId) : ''}💊 <b>${esc(s.p.name)}</b> ${esc(s.p.dose || '')}</span>
+    ${s.dose ? `<span class="given small" data-action="dose-form" data-id="${s.dose.id}">✓ ${s.dose.at.slice(0, 10) === s.slot.slice(0, 10) ? s.dose.at.slice(11, 16) : 'podano'}</span>`
+      : `<button class="btn sm primary" data-action="give" data-plan="${s.p.id}" data-slot="${s.slot}">Podano</button>`}</div>`;
+}
+function planCard(p, withKid) {
+  const run = planRunning(p);
+  return `<div class="card"><div class="row"><div class="grow"><div class="title" style="font-size:16px">${withKid ? kidTag(p.childId) : ''}💊 ${esc(p.name)} <span class="muted small">${esc(p.dose || '')}</span></div>
+    <div class="small muted">${planDesc(p)}</div>${p.notes ? `<div class="note">${esc(p.notes)}</div>` : ''}</div>
+    ${run ? '<span class="badge ok">w trakcie</span>' : '<span class="badge">zakończony</span>'}</div>
+    <div class="btns"><button class="btn sm" data-action="plan-form" data-id="${p.id}">Edytuj</button>${run ? `<button class="btn sm" data-action="plan-stop" data-id="${p.id}">Odwołaj</button>` : ''}</div></div>`;
+}
+function illCard(il, withKid) {
+  const sev = illSev(il), mt = illMaxTemp(il);
+  const meds = [...new Set(dosesIn(il.childId, il.startDate, illEnd(il)).map(d => d.name.trim()))];
+  return `<a class="card" href="#/illness/${il.id}"><div class="row">${withKid ? avatar(get('children', il.childId), true) : ''}
+    <div class="grow"><div class="title">${withKid ? esc(kidName(il.childId)) + ' · ' : ''}${esc(illTitle(il))}</div>
+    <div class="muted small">${fmtD(il.startDate)}${il.endDate ? (il.endDate !== il.startDate ? ' – ' + fmtD(il.endDate) : '') : ' – trwa'} · ${dni(illLen(il))}</div></div>
+    ${ongoing(il) ? '<span class="badge sick">trwa</span>' : ''}</div>
+    ${sev || mt ? `<div>${sevBadge(sev)}${mt ? `<span class="sevb">🌡️ max <span class="temp">${fmtNum(mt, 1)}°C</span></span>` : ''}</div>` : ''}
+    ${meds.length ? `<div class="small muted" style="margin-top:6px">💊 ${esc(meds.join(', '))}</div>` : ''}</a>`;
+}
+function kidFilter(key) {
+  const ks = kids();
+  if (ks.length < 2) return '';
+  return `<div class="chips"><button class="chip ${state[key] === 'all' ? 'on' : ''}" data-action="filt" data-k="${key}" data-v="all">Wszystkie</button>${ks.map(k =>
+    `<button class="chip ${state[key] === k.id ? 'on' : ''}" data-action="filt" data-k="${key}" data-v="${k.id}"><span class="dot" style="background:${safeColor(k.color)}"></span>${esc(k.name)}</button>`).join('')}</div>`;
+}
+function lineChart(series, ref) {
+  const pts = series.flatMap(s => s.pts);
+  if (pts.length < 2) return '';
+  let t0 = Math.min(...pts.map(p => p.t)), t1 = Math.max(...pts.map(p => p.t));
+  if (t1 === t0) t1 = t0 + 1;
+  let v0 = Math.min(...pts.map(p => p.v)), v1 = Math.max(...pts.map(p => p.v));
+  if (ref != null) { v0 = Math.min(v0, ref); v1 = Math.max(v1, ref); }
+  if (v1 === v0) { v0 -= 1; v1 += 1; }
+  const pd = (v1 - v0) * 0.12; v0 -= pd; v1 += pd;
+  const W = 340, H = 150, L = 36, R = 8, T = 8, B = 20;
+  const x = t => (L + (t - t0) / (t1 - t0) * (W - L - R)).toFixed(1), y = v => (T + (1 - (v - v0) / (v1 - v0)) * (H - T - B)).toFixed(1);
+  const dl = t => { const d = new Date(t); return d.getDate() + '.' + pad(d.getMonth() + 1); };
+  let g = '';
+  for (const v of [v0 + pd, (v0 + v1) / 2, v1 - pd]) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${L - 4}" y="${+y(v) + 3}" text-anchor="end" class="ax">${fmtNum(Math.round(v * 10) / 10)}</text>`;
+  if (ref != null) g += `<line x1="${L}" x2="${W - R}" y1="${y(ref)}" y2="${y(ref)}" class="ref"/>`;
+  g += `<text x="${L}" y="${H - 4}" class="ax">${dl(t0)}</text><text x="${W - R}" y="${H - 4}" text-anchor="end" class="ax">${dl(t1)}</text>`;
+  for (const s of series) {
+    const ps = s.pts.slice().sort((a, b) => a.t - b.t);
+    if (!ps.length) continue;
+    g += `<polyline fill="none" stroke="${s.color}" stroke-width="2" ${s.dash ? 'stroke-dasharray="5 4"' : ''} points="${ps.map(p => x(p.t) + ',' + y(p.v)).join(' ')}"/>`
+      + ps.map(p => `<circle cx="${x(p.t)}" cy="${y(p.v)}" r="3" fill="${s.color}"/>`).join('');
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" class="lc">${g}</svg>`;
+}
+function measChart(type, list) {
+  const byKid = {};
+  for (const m of list) if (m.type === type && m.v1 != null && isFinite(+m.v1)) (byKid[m.childId] = byKid[m.childId] || []).push(m);
+  const series = [];
+  for (const [cid, ms] of Object.entries(byKid)) {
+    const c = kidColor(cid), last = ms.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 60);
+    series.push({ color: c, pts: last.map(m => ({ t: new Date(m.at).getTime(), v: +m.v1 })) });
+    if (type === 'bp') series.push({ color: c, dash: 1, pts: last.filter(m => m.v2 != null).map(m => ({ t: new Date(m.at).getTime(), v: +m.v2 })) });
+  }
+  const svg = lineChart(series, MT[type] && MT[type].ref);
+  if (!svg) return '';
+  const ids = Object.keys(byKid);
+  return `<div class="card"><div class="title" style="font-size:15px">${mtIcon(type)} ${esc(mtLabel(type))}</div>${svg}
+    <div class="legend">${ids.length > 1 ? ids.map(id => `<span><span class="dot" style="background:${kidColor(id)}"></span>${esc(kidName(id))}</span>`).join('') : ''}
+    ${type === 'bp' ? '<span>linia ciągła – skurczowe, przerywana – rozkurczowe</span>' : ''}${MT[type] && MT[type].ref ? `<span>czerwona linia – ${fmtNum(MT[type].ref)} ${MT[type].u}</span>` : ''}</div></div>`;
 }
 
-/* ================== Router / widoki ================== */
-let histFilter = 'all';
-const calYear = {};
-
+/* ================== Router ================== */
 let currentBack = null;
+const state = { calKid: 'all', medKid: 'all', mKid: 'all', mType: 'all' };
+const calYear = {};
 function setHeader(title, back) {
   currentBack = back || null;
   $('#title').textContent = title;
@@ -351,17 +674,20 @@ function setHeader(title, back) {
   b.onclick = () => { location.hash = back; };
 }
 function render() {
-  const parts = (location.hash.slice(1) || '/').split('/').filter(Boolean);
-  const [v, id] = parts;
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('act',
-    a.dataset.nav === (v === 'history' ? 'history' : v === 'data' ? 'data' : 'home')));
+  const [v, a] = (location.hash.slice(1) || '/').split('/').filter(Boolean);
+  const tab = { calendar: 'cal', day: 'cal', meds: 'meds', measure: 'meas', data: 'data' }[v] || 'home';
+  document.querySelectorAll('#nav a').forEach(x => x.classList.toggle('act', x.dataset.nav === tab));
   let html;
-  if (v === 'child') html = viewChild(id);
-  else if (v === 'illness') html = viewIllness(id);
-  else if (v === 'history') html = viewHistory();
+  if (v === 'child') html = viewChild(a);
+  else if (v === 'illness') html = viewIllness(a);
+  else if (v === 'calendar') html = viewCalendar(a);
+  else if (v === 'day') html = viewDay(a);
+  else if (v === 'meds') html = viewMeds();
+  else if (v === 'measure') html = viewMeasure();
   else if (v === 'data') html = viewData();
   else html = viewHome();
   $('#app').innerHTML = html;
+  updateSyncUI();
 }
 // przycisk „Wstecz” w aplikacji Androida: true = obsłużone przez stronę
 window.androidBack = () => {
@@ -376,51 +702,63 @@ function pendingBanner() {
   if (db.meta.sync || !db.meta.pending || !live('children').length) return '';
   return `<a class="banner" href="#/data">🔄 <span class="grow">Zmiany do wysłania na drugi telefon: <b>${db.meta.pending}</b>. <b>Wyślij teraz →</b></span></a>`;
 }
+const fabAdd = cid => `<button class="fab" data-action="add-menu"${cid ? ` data-child="${cid}"` : ''}>+ Dodaj</button>`;
 
-/* ---------- Ekran główny ---------- */
+/* ---------- Start ---------- */
 function viewHome() {
   setHeader('Zdrowie dzieci');
   const ks = kids();
   if (!ks.length) {
     return `<div class="empty"><div class="big">🩺</div>
       <p class="title">Dziennik zdrowia Twoich dzieci</p>
-      <p class="muted">Zapisuj choroby, objawy dzień po dniu, ich nasilenie i podane leki.</p>
+      <p class="muted">Objawy dzień po dniu z oceną nasilenia, pomiary (saturacja, ciśnienie, temperatura…), leki z przypomnieniami i kalendarz chorób.</p>
       <div class="btns" style="flex-direction:column"><button class="btn primary block" data-action="child-form">+ Dodaj dziecko</button>
-      <a class="btn block" href="#/data">Mam dane z drugiego telefonu – importuj</a></div></div>`;
+      <a class="btn block" href="#/data">Mam dane z drugiego telefonu</a></div></div>`;
   }
-  const on = live('illnesses').filter(ongoing).sort((a, b) => b.startDate.localeCompare(a.startDate));
   let h = pendingBanner();
+  // pytania o objawy
+  for (const x of prompts()) {
+    h += `<div class="card prompt"><div class="row">${avatar(x.k)}<div class="grow"><div class="title">${esc(x.k.name)}</div>
+      <div class="small muted">objawy ${relDay(x.last)}:</div></div></div><div style="margin-top:4px">${symChips(x.syms)}</div>
+      <p style="margin:10px 0 0;font-weight:700">Czy objawy nadal występują?</p>
+      <div class="btns"><button class="btn primary" data-action="day-form" data-child="${x.k.id}" data-date="${today()}">Tak – oceń dzisiaj</button>
+      <button class="btn" data-action="sym-gone" data-child="${x.k.id}">Nie, minęły</button></div></div>`;
+  }
+  // leki do podania
+  const soon = localStr(new Date(Date.now() + 60 * 6e4));
+  const all = slotsOn(today()), due = all.filter(s => !s.dose && s.slot <= soon);
+  if (all.length) {
+    const given = all.filter(s => s.dose).length;
+    h += `<h2>Leki dziś · podano ${given} z ${all.length}</h2>`;
+    h += due.length ? `<div class="card">${due.map(s => slotRow(s, ks.length > 1)).join('')}</div>`
+      : `<a class="card small muted" href="#/meds">✓ Nic do podania w najbliższej godzinie${all.some(s => !s.dose) ? ` · następna dawka ${all.find(s => !s.dose).slot.slice(11)}` : ''}</a>`;
+  }
+  // trwające choroby
+  const on = live('illnesses').filter(ongoing).sort((a, b) => b.startDate.localeCompare(a.startDate));
   if (on.length) {
     h += `<h2>Trwające choroby</h2>`;
     for (const il of on) {
-      const k = get('children', il.childId);
-      const ds = daysOf(il.id).sort((a, b) => b.date.localeCompare(a.date));
-      const last = ds[0];
-      const lastDose = dosesOf(il.id)[0];
-      h += `<div class="card">
-        <a class="row" href="#/illness/${il.id}" style="color:inherit">${avatar(k)}
-          <div class="grow"><div class="title">${esc(k ? k.name : '?')} · ${esc(il.title)}</div>
-          <div class="muted small">od ${fmtDS(il.startDate)} · <b>dzień ${illLen(il)}</b></div></div><span class="muted">›</span></a>
-        ${last ? `<div class="small" style="margin-top:8px"><span class="muted">${last.date === today() ? 'Dziś' : fmtDS(last.date)}:</span> ${last.temp ? `<span class="temp">${fmtTemp(last.temp)}</span> ` : ''}${symChips(last)}</div>` : ''}
-        ${lastDose ? `<div class="small muted" style="margin-top:6px">💊 Ostatni lek: <b>${esc(lastDose.name)}</b> ${esc(lastDose.dose || '')} – ${ago(lastDose.at)}</div>` : ''}
-        <div class="btns"><button class="btn sm" data-action="day-form" data-ill="${il.id}">+ Objawy</button>
-        <button class="btn sm" data-action="dose-form" data-ill="${il.id}">+ Lek</button></div></div>`;
+      const last = entryDates(il.childId).filter(d => d >= il.startDate).pop();
+      h += `<a class="card" href="#/illness/${il.id}"><div class="row">${avatar(get('children', il.childId))}
+        <div class="grow"><div class="title">${esc(kidName(il.childId))} · ${esc(illTitle(il))}</div>
+        <div class="muted small">od ${fmtDS(il.startDate)} · <b>dzień ${illLen(il)}</b></div></div><span class="muted">›</span></div>
+        ${last ? `<div class="small" style="margin-top:8px"><span class="muted">${relDay(last)}:</span> ${symChips(effSyms(il.childId, last), true)}</div>` : ''}</a>`;
     }
   }
   h += `<h2>Dzieci</h2>`;
   for (const k of ks) {
-    const ils = illsOf(k.id);
-    const sick = ils.some(ongoing);
-    const yr = String(new Date().getFullYear());
-    const nYear = ils.filter(i => i.startDate.startsWith(yr)).length;
-    const lastDone = ils.find(i => !ongoing(i));
-    h += `<a class="card row" href="#/child/${k.id}">${avatar(k)}
+    const ill = live('illnesses').find(i => i.childId === k.id && ongoing(i));
+    const sToday = daySev(k.id, today());
+    const plans = live('plans').filter(p => p.childId === k.id && planRunning(p)).length;
+    h += `<div class="card"><a class="row" href="#/child/${k.id}" style="color:inherit">${avatar(k)}
       <div class="grow"><div class="title">${esc(k.name)}</div>
-      <div class="muted small">${age(k.birthDate) ? esc(age(k.birthDate)) + ' · ' : ''}${nYear} ${plural(nYear, 'choroba', 'choroby', 'chorób')} w ${yr}${!sick && lastDone ? ' · ostatnio ' + fmtDS(lastDone.endDate) : ''}</div></div>
-      ${sick ? '<span class="badge sick">chore</span>' : '<span class="badge ok">zdrowe</span>'}</a>`;
+      <div class="muted small">${[age(k.birthDate) ? esc(age(k.birthDate)) : '', plans ? `💊 ${plans} ${plural(plans, 'lek', 'leki', 'leków')} w trakcie` : ''].filter(Boolean).join(' · ')}</div></div>
+      ${ill ? `<span class="badge sick">chore · dzień ${illLen(ill)}</span>` : sToday ? '<span class="badge sick">objawy</span>' : '<span class="badge ok">zdrowe</span>'}</a>
+      <div class="btns"><button class="btn sm" data-action="day-form" data-child="${k.id}" data-date="${today()}">+ Objawy</button>
+      <button class="btn sm" data-action="meas-form" data-child="${k.id}">+ Pomiar</button>
+      <button class="btn sm" data-action="dose-form" data-child="${k.id}">+ Lek</button></div></div>`;
   }
-  h += `<button class="fab" data-action="ill-form">+ Nowa choroba</button>`;
-  return h;
+  return h + fabAdd();
 }
 
 /* ---------- Dziecko ---------- */
@@ -428,226 +766,268 @@ function viewChild(id) {
   const k = get('children', id);
   if (!k) { setHeader('Nie znaleziono', '#/'); return '<p class="muted">To dziecko zostało usunięte.</p>'; }
   setHeader(k.name, '#/');
-  const ils = illsOf(id);
-  const now = today(), yAgo = addDays(now, -365);
+  const ils = illsOf(id), t = today(), yAgo = addDays(t, -365);
   const last12 = ils.filter(i => illEnd(i) >= yAgo);
-  const sickDays12 = last12.reduce((s, i) => s + Math.max(0, diffDays(i.startDate < yAgo ? yAgo : i.startDate, illEnd(i)) + 1), 0);
+  const sickDays = last12.reduce((s, i) => s + Math.max(0, diffDays(i.startDate < yAgo ? yAgo : i.startDate, illEnd(i)) + 1), 0);
   const doses12 = live('doses').filter(d => d.childId === id && d.at.slice(0, 10) >= yAgo).length;
   let h = `<div class="card row">${avatar(k)}<div class="grow"><div class="title">${esc(k.name)}</div>
     <div class="muted small">${k.birthDate ? 'ur. ' + fmtD(k.birthDate) + (age(k.birthDate) ? ' · ' + esc(age(k.birthDate)) : '') : ''}</div>
     ${k.notes ? `<div class="note">${esc(k.notes)}</div>` : ''}</div>
     <button class="btn sm" data-action="child-form" data-id="${k.id}">Edytuj</button></div>
+    <div class="btns" style="margin-bottom:6px"><button class="btn sm" data-action="day-form" data-child="${k.id}" data-date="${t}">+ Objawy</button>
+    <button class="btn sm" data-action="meas-form" data-child="${k.id}">+ Pomiar</button><button class="btn sm" data-action="dose-form" data-child="${k.id}">+ Lek</button></div>
     <h2>Ostatnie 12 miesięcy</h2>
     <div class="stats"><div class="stat"><b>${last12.length}</b><span>${plural(last12.length, 'choroba', 'choroby', 'chorób')}</span></div>
-    <div class="stat"><b>${sickDays12}</b><span>dni choroby</span></div>
-    <div class="stat"><b>${doses12}</b><span>dawek leków</span></div></div>`;
-  h += calendar(k);
-  h += `<h2>Historia chorób</h2>`;
-  if (!ils.length) h += `<p class="muted" style="margin:0 4px">Brak zapisanych chorób. 🎉</p>`;
-  for (const il of ils) h += illCard(il, false);
-  h += `<button class="fab" data-action="ill-form" data-child="${k.id}">+ Nowa choroba</button>`;
-  return h;
-}
-function calendar(k) {
-  const y = calYear[k.id] || new Date().getFullYear();
-  const map = {};
-  for (const il of illsOf(k.id)) {
-    const s = il.startDate, e = illEnd(il);
-    if (e < `${y}-01-01` || s > `${y}-12-31`) continue;
-    const sevBy = {};
-    for (const d of daysOf(il.id)) sevBy[d.date] = Math.max(sevBy[d.date] || 0, daySev(d));
-    for (let d = s; d <= e; d = addDays(d, 1)) {
-      if (!d.startsWith(String(y))) continue;
-      const sev = sevBy[d] || 0;
-      if (!map[d] || sev > map[d].sev) map[d] = { il: il.id, sev, t: il.title };
-    }
+    <div class="stat"><b>${sickDays}</b><span>dni choroby</span></div><div class="stat"><b>${doses12}</b><span>dawek leków</span></div></div>`;
+  const plans = live('plans').filter(p => p.childId === id && planRunning(p));
+  if (plans.length) h += `<h2>Przypisane leki</h2>` + plans.map(p => planCard(p)).join('');
+  const ms = live('measurements').filter(m => m.childId === id);
+  if (ms.length) {
+    const lastBy = {};
+    for (const m of ms) if (!lastBy[m.type] || m.at > lastBy[m.type].at) lastBy[m.type] = m;
+    h += `<h2>Ostatnie pomiary</h2><div class="card">${Object.values(lastBy).sort((a, b) => b.at.localeCompare(a.at)).map(m => mRow(m, false, true)).join('')}
+      <div class="btns"><button class="btn sm" data-action="go-meas" data-id="${id}">Wszystkie pomiary i wykresy →</button></div></div>`;
   }
-  const t = today();
+  h += yearCalendar(k);
+  h += `<h2>Historia chorób</h2>`;
+  h += ils.length ? ils.map(il => illCard(il)).join('') : `<p class="muted" style="margin:0 4px">Brak zapisanych chorób. 🎉</p>`;
+  return h + fabAdd(k.id);
+}
+function yearCalendar(k) {
+  const y = calYear[k.id] || new Date().getFullYear(), t = today();
+  const ill = new Set();
+  for (const il of illsOf(k.id)) for (const d of illRange(il)) ill.add(d);
   let rows = '';
   for (let m = 0; m < 12; m++) {
     const dim = new Date(y, m + 1, 0).getDate();
     let cells = '';
     for (let d = 1; d <= 31; d++) {
       if (d > dim) { cells += '<span class="c x"></span>'; continue; }
-      const key = `${y}-${pad(m + 1)}-${pad(d)}`;
-      const v = map[key];
-      cells += v ? `<span class="c s${key === t ? ' td' : ''}" title="${esc(v.t)} ${key}" data-action="go" data-href="#/illness/${v.il}" style="background:${v.sev ? SEV[v.sev].c : '#f4a6b3'}"></span>`
-        : `<span class="c${key === t ? ' td' : ''}"></span>`;
+      const key = `${y}-${pad(m + 1)}-${pad(d)}`, s = daySev(k.id, key);
+      const bg = s ? SEV[s].c : ill.has(key) ? '#f4a6b3' : cell(k.id, key).e.length || cell(k.id, key).m.length || cell(k.id, key).d.length ? '#cfd3e6' : '';
+      cells += `<span class="c${bg ? ' s' : ''}${key === t ? ' td' : ''}" data-action="go" data-href="#/day/${key}"${bg ? ` style="background:${bg}"` : ''}></span>`;
     }
-    const ml = new Date(y, m, 1).toLocaleDateString('pl-PL', { month: 'short' });
-    rows += `<div class="mrow"><span class="ml">${ml}</span>${cells}</div>`;
+    rows += `<div class="mrow"><span class="ml">${new Date(y, m, 1).toLocaleDateString('pl-PL', { month: 'short' })}</span>${cells}</div>`;
   }
-  return `<h2 class="row" style="justify-content:space-between">Kalendarz
+  return `<h2 class="row" style="justify-content:space-between">Rok w skrócie
     <span class="row" style="gap:4px"><button class="btn sm" data-action="cal" data-child="${k.id}" data-y="${y - 1}">‹</button>
     <b style="color:var(--text)">${y}</b><button class="btn sm" data-action="cal" data-child="${k.id}" data-y="${y + 1}">›</button></span></h2>
-    <div class="card cal">${rows}
-    <div class="legend"><span><span class="dot" style="background:#f4a6b3"></span>chore (bez wpisu)</span>${[1, 2, 3, 4, 5].map(s => `<span><span class="dot" style="background:${SEV[s].c}"></span>${s}</span>`).join('')}</div></div>`;
+    <div class="card cal">${rows}<div class="legend"><span><span class="dot" style="background:#f4a6b3"></span>choroba</span>
+    <span><span class="dot" style="background:#cfd3e6"></span>wpis bez objawów</span>${[1, 2, 3, 4, 5].map(s => `<span><span class="dot" style="background:${SEV[s].c}"></span>${s}</span>`).join('')}</div></div>`;
 }
-function illCard(il, withChild) {
-  const k = get('children', il.childId);
-  const sev = illSev(il.id), mt = illMaxTemp(il.id);
-  const meds = [...new Set(dosesOf(il.id).map(d => d.name.trim()))];
-  return `<a class="card" href="#/illness/${il.id}"><div class="row">${withChild ? avatar(k, true) : ''}
-    <div class="grow"><div class="title">${withChild ? esc(k ? k.name : '?') + ' · ' : ''}${esc(il.title)}</div>
-    <div class="muted small">${fmtD(il.startDate)}${il.endDate ? (il.endDate !== il.startDate ? ' – ' + fmtD(il.endDate) : '') : ' – trwa'} · ${dni(illLen(il))}</div></div>
-    ${ongoing(il) ? '<span class="badge sick">trwa</span>' : ''}</div>
-    ${sev || mt ? `<div>${sevBadge(sev)}${mt ? `<span class="sevb">🌡️ max <span class="temp">${fmtTemp(mt)}</span></span>` : ''}</div>` : ''}
-    ${meds.length ? `<div class="small muted" style="margin-top:6px">💊 ${esc(meds.join(', '))}</div>` : ''}</a>`;
+
+/* ---------- Kalendarz wszystkich dzieci ---------- */
+function viewCalendar(ym) {
+  const t = today();
+  if (!/^\d{4}-\d{2}$/.test(ym || '')) ym = t.slice(0, 7);
+  const [y, m] = ym.split('-').map(Number);
+  setHeader('Kalendarz');
+  const prev = ymd(new Date(y, m - 2, 1)).slice(0, 7), next = ymd(new Date(y, m, 1)).slice(0, 7);
+  const ks = kids().filter(k => state.calKid === 'all' || k.id === state.calKid);
+  let h = kidFilter('calKid');
+  h += `<div class="row" style="justify-content:space-between;margin:4px 0 8px"><a class="btn sm" href="#/calendar/${prev}">‹</a>
+    <b>${fmtMonth(ym + '-01')}</b>${ym !== t.slice(0, 7) ? `<a class="btn sm" href="#/calendar">Dziś</a>` : ''}<a class="btn sm" href="#/calendar/${next}">›</a></div>`;
+  h += '<div class="mgrid">' + ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'].map(d => `<div class="wd">${d}</div>`).join('');
+  const off = (new Date(y, m - 1, 1).getDay() + 6) % 7, dim = new Date(y, m, 0).getDate();
+  for (let i = 0; i < off; i++) h += '<div class="cd out"></div>';
+  for (let d = 1; d <= dim; d++) {
+    const date = `${ym}-${pad(d)}`;
+    let dots = '', med = false, meas = false;
+    for (const k of ks) {
+      const s = daySev(k.id, date), ill = illsOn(k.id, date).length > 0, c = cell(k.id, date);
+      if (c.d.length) med = true;
+      if (c.m.length) meas = true;
+      if (s > 0 || ill) dots += `<i style="background:${safeColor(k.color)};${s ? `box-shadow:0 0 0 2px ${SEV[s].c}` : 'opacity:.4'}"></i>`;
+      else if (c.e.length) dots += `<i class="ok" style="border-color:${safeColor(k.color)}"></i>`;
+    }
+    h += `<div class="cd${date === t ? ' td' : ''}" data-action="go" data-href="#/day/${date}"><span class="n">${d}</span><div class="dots">${dots}</div><div class="mk">${med ? '💊' : ''}${meas ? '📈' : ''}</div></div>`;
+  }
+  h += `</div><div class="legend" style="margin:8px 4px 0">${ks.map(k => `<span><span class="dot" style="background:${safeColor(k.color)}"></span>${esc(k.name)}</span>`).join('')}
+    <span>obwódka = nasilenie objawów</span><span>blada = choroba bez wpisu</span><span>💊 leki</span><span>📈 pomiary</span></div>`;
+  const a = ym + '-01', b = `${ym}-${pad(dim)}`;
+  const ills = live('illnesses').filter(i => ks.some(k => k.id === i.childId) && i.startDate <= b && illEnd(i) >= a).sort((x, z) => z.startDate.localeCompare(x.startDate));
+  h += `<h2>Choroby w tym miesiącu</h2>` + (ills.length ? ills.map(i => illCard(i, true)).join('') : '<p class="muted small" style="margin:0 4px">Brak.</p>');
+  // pojedyncze dni z objawami, które nie były chorobą
+  const eps = [];
+  for (const k of ks) for (const d of entryDates(k.id)) if (d >= a && d <= b && symptomatic(k.id, d) && !illsOn(k.id, d).length) eps.push({ k, d });
+  if (eps.length) {
+    h += `<h2>Objawy bez choroby</h2><div class="card">${eps.sort((x, z) => z.d.localeCompare(x.d)).map(e =>
+      `<div class="dose" data-action="go" data-href="#/day/${e.d}"><span class="tm">${fmtDS(e.d)}</span><span class="grow">${kidTag(e.k.id)}${symChips(effSyms(e.k.id, e.d), true)}</span></div>`).join('')}</div>`;
+  }
+  return h + fabAdd();
+}
+
+/* ---------- Dzień ---------- */
+function viewDay(date) {
+  if (!isYmd(date)) date = today();
+  setHeader(fmtWD(date) + (date === today() ? ' (dziś)' : ''), '#/calendar/' + date.slice(0, 7));
+  let h = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><a class="btn sm" href="#/day/${addDays(date, -1)}">‹ ${fmtDS(addDays(date, -1))}</a>
+    ${date !== today() ? `<a class="btn sm" href="#/day/${today()}">Dziś</a>` : ''}<a class="btn sm" href="#/day/${addDays(date, 1)}">${fmtDS(addDays(date, 1))} ›</a></div>`;
+  for (const k of kids()) {
+    const c = cell(k.id, date), syms = effSyms(k.id, date), notes = dayNotes(k.id, date), ills = illsOn(k.id, date);
+    const slots = slotsOn(date, k.id);
+    const planDoseIds = new Set(slots.filter(s => s.dose).map(s => s.dose.id));
+    const other = c.d.filter(d => !planDoseIds.has(d.id));
+    h += `<div class="card"><div class="row">${avatar(k, true)}<div class="grow title">${esc(k.name)}</div></div>
+      ${ills.map(i => `<a class="badge sick" style="margin-top:6px" href="#/illness/${i.id}">🏥 ${esc(illTitle(i))} · dzień ${diffDays(i.startDate, date) + 1} ›</a>`).join(' ')}`;
+    if (syms.length || notes.length) h += `<div class="entry" data-action="day-form" data-child="${k.id}" data-date="${date}">${symChips(syms)}${notes.map(n => `<div class="note">${esc(n)}</div>`).join('')}</div>`;
+    else {
+      const cr = carry(k.id, date);
+      if (cr.syms.length && diffDays(cr.from, date) <= 3 && date <= today()) h += `<p class="small muted" style="margin:6px 0 0">Ostatnio (${fmtDS(cr.from)}): ${esc(cr.syms.map(s => s.name).join(', '))} – nie oceniono tego dnia.</p>`;
+    }
+    if (c.m.length) h += `<div class="sub">Pomiary</div>` + c.m.map(m => mRow(m)).join('');
+    if (slots.length) h += `<div class="sub">Leki według planu</div>` + slots.map(s => slotRow(s)).join('');
+    if (other.length) h += `<div class="sub">Podane leki</div>` + other.map(d => doseRow(d)).join('');
+    if (!syms.length && !notes.length && !c.m.length && !slots.length && !other.length && !ills.length) h += `<p class="muted small" style="margin:6px 0 0">Brak wpisów.</p>`;
+    h += `<div class="btns"><button class="btn sm" data-action="day-form" data-child="${k.id}" data-date="${date}">${syms.length || notes.length ? 'Objawy ✎' : '+ Objawy'}</button>
+      <button class="btn sm" data-action="meas-form" data-child="${k.id}" data-date="${date}">+ Pomiar</button>
+      <button class="btn sm" data-action="dose-form" data-child="${k.id}" data-date="${date}">+ Lek</button></div></div>`;
+  }
+  return h;
 }
 
 /* ---------- Choroba ---------- */
 function viewIllness(id) {
   const il = get('illnesses', id);
   if (!il) { setHeader('Nie znaleziono', '#/'); return '<p class="muted">Ta choroba została usunięta.</p>'; }
-  const k = get('children', il.childId);
-  setHeader(il.title, k ? '#/child/' + k.id : '#/');
-  const days = daysOf(id), doses = dosesOf(id);
-  const byDate = {};
-  const ensure = d => (byDate[d] = byDate[d] || { e: [], m: [] });
-  days.forEach(d => ensure(d.date).e.push(d));
-  doses.forEach(d => ensure(d.at.slice(0, 10)).m.push(d));
-  // zakres dat
-  let end = illEnd(il);
-  for (const d of Object.keys(byDate)) if (d > end) end = d;
-  let start = il.startDate;
-  for (const d of Object.keys(byDate)) if (d < start) start = d;
-  const span = diffDays(start, end) + 1;
-  const dates = [];
-  if (span <= 120) for (let d = end; d >= start; d = addDays(d, -1)) dates.push(d);
-  else dates.push(...Object.keys(byDate).sort().reverse());
-
+  const k = get('children', il.childId), cid = il.childId;
+  setHeader(illTitle(il), k ? '#/child/' + k.id : '#/');
+  const dates = illRange(il), doses = dosesIn(cid, il.startDate, illEnd(il)).sort((a, b) => b.at.localeCompare(a.at));
   let h = pendingBanner();
-  h += `<div class="card"><div class="row">${avatar(k)}<div class="grow"><div class="title">${esc(k ? k.name : '?')} · ${esc(il.title)}</div>
+  h += `<div class="card"><div class="row">${avatar(k)}<div class="grow"><div class="title">${esc(kidName(cid))} · ${esc(illTitle(il))}</div>
     <div class="muted small">${fmtD(il.startDate)} – ${il.endDate ? fmtD(il.endDate) : '<b>trwa</b>'} · ${dni(illLen(il))}</div></div></div>
     ${il.notes ? `<div class="note" style="margin-top:8px">${esc(il.notes)}</div>` : ''}
+    ${!il.title ? '<p class="small muted" style="margin:6px 0 0">Nazwa jest opcjonalna – możesz ją dodać w „Edytuj”.</p>' : ''}
     <div class="btns"><button class="btn sm" data-action="ill-form" data-id="${il.id}">Edytuj</button>
     ${ongoing(il) ? `<button class="btn sm" data-action="ill-end" data-id="${il.id}">✓ Wyzdrowiało</button>` : `<button class="btn sm" data-action="ill-reopen" data-id="${il.id}">Wznów</button>`}
     <button class="btn sm" data-action="share-ill" data-id="${il.id}">Udostępnij</button></div></div>`;
-
-  // wykres nasilenia
-  const chartDates = dates.slice(0, 60).reverse();
-  h += `<h2>Nasilenie objawów</h2><div class="card"><div class="chart" id="chart">${chartDates.map(d => {
-    const g = byDate[d] || { e: [], m: [] };
-    const sev = Math.max(0, ...g.e.map(daySev));
-    const tmp = Math.max(0, ...g.e.map(x => +x.temp || 0));
-    return `<div class="col" data-action="go-day" data-date="${d}"><div class="t">${tmp ? tmp.toFixed(1).replace('.', ',') : ''}</div>
-      <div class="bw">${sev ? `<div class="bar" style="height:${sev * 20}%;background:${SEV[sev].c}"></div>` : ''}</div>
-      <div class="d">${parseD(d).getDate()}</div><div class="m">${g.m.length ? '💊' + (g.m.length > 1 ? g.m.length : '') : ''}</div></div>`;
+  const cd = dates.slice(-60);
+  h += `<h2>Nasilenie objawów</h2><div class="card"><div class="chart" id="chart">${cd.map(d => {
+    const s = daySev(cid, d), tm = tempMax(cid, d), nd = cell(cid, d).d.length;
+    return `<div class="col" data-action="go-day" data-date="${d}"><div class="t">${tm ? fmtNum(tm, 1) : ''}</div>
+      <div class="bw">${s ? `<div class="bar" style="height:${s * 20}%;background:${SEV[s].c}"></div>` : ''}</div>
+      <div class="d">${parseD(d).getDate()}</div><div class="m">${nd ? '💊' + (nd > 1 ? nd : '') : ''}</div></div>`;
   }).join('')}</div>
-  <div class="legend">${[1, 2, 3, 4, 5].map(s => `<span><span class="dot" style="background:${SEV[s].c}"></span>${s} ${SEV[s].l.toLowerCase()}</span>`).join('')}<span>liczba u góry = temp.</span></div></div>`;
-
-  // podsumowanie leków
+  <div class="legend">${[1, 2, 3, 4, 5].map(s => `<span><span class="dot" style="background:${SEV[s].c}"></span>${s} ${SEV[s].l.toLowerCase()}</span>`).join('')}<span>liczba u góry = najwyższa temp.</span></div></div>`;
   if (doses.length) {
     const g = {};
     for (const d of doses) { const n = norm(d.name); (g[n] = g[n] || { name: d.name.trim(), list: [] }).list.push(d); }
-    h += `<h2>Leki</h2><div class="card">${Object.values(g).map(x => {
+    h += `<h2>Podane leki</h2><div class="card">${Object.values(g).map(x => {
       const first = x.list[x.list.length - 1], last = x.list[0];
       return `<div class="medsum"><div class="grow"><b>${esc(x.name)}</b> <span class="muted small">${esc(last.dose || '')}</span>
         <div class="muted small">${x.list.length} ${plural(x.list.length, 'dawka', 'dawki', 'dawek')} · ${fmtDS(first.at.slice(0, 10))}${first.at.slice(0, 10) !== last.at.slice(0, 10) ? ' – ' + fmtDS(last.at.slice(0, 10)) : ''}</div>
-        ${ongoing(il) ? `<div class="small">ostatnia: ${last.at.slice(11, 16)} (${ago(last.at)})</div>` : ''}</div>
-        ${ongoing(il) ? `<button class="btn sm" data-action="dose-again" data-id="${last.id}">Podaj znów</button>` : ''}</div>`;
+        ${ongoing(il) ? `<div class="small">ostatnia: ${last.at.slice(11, 16)} (${ago(last.at)})</div>` : ''}</div></div>`;
     }).join('')}</div>`;
   }
-
-  // dzień po dniu
   h += `<h2>Przebieg dzień po dniu</h2>`;
-  for (const d of dates) {
-    const g = byDate[d] || { e: [], m: [] };
-    const sev = Math.max(0, ...g.e.map(daySev));
-    const n = diffDays(il.startDate, d) + 1;
-    h += `<div class="day" id="d-${d}" style="border-left-color:${sev ? SEV[sev].c : 'var(--border)'}">
-      <div class="day-h"><b>${fmtWD(d)}</b><span class="muted small">${n >= 1 ? 'dzień ' + n : 'przed chorobą'}</span></div>`;
-    for (const e of g.e) {
-      h += `<div class="entry" data-action="day-form" data-id="${e.id}">
-        ${e.temp ? `<div class="small">🌡️ <span class="temp">${fmtTemp(e.temp)}</span></div>` : ''}
-        <div>${symChips(e) || '<span class="muted small">brak objawów</span>'}</div>
-        ${e.notes ? `<div class="note">${esc(e.notes)}</div>` : ''}
-        ${e.by ? `<div class="muted small" style="margin-top:4px;text-align:right">✎ ${esc(e.by)}</div>` : ''}</div>`;
-    }
-    if (g.m.length) {
-      h += `<div class="entry" style="cursor:default">${g.m.slice().sort((a, b) => a.at.localeCompare(b.at)).map(m =>
-        `<div class="dose" data-action="dose-form" data-id="${m.id}"><span class="tm">${m.at.slice(11, 16)}</span><span class="grow">💊 <b>${esc(m.name)}</b> ${esc(m.dose || '')}${m.notes ? `<div class="muted small">${esc(m.notes)}</div>` : ''}</span></div>`).join('')}</div>`;
-    }
-    if (!g.e.length) h += `<button class="btn sm" style="margin-top:6px" data-action="day-form" data-ill="${il.id}" data-date="${d}">+ objawy z tego dnia</button>`;
+  for (const d of dates.slice().reverse()) {
+    const s = daySev(cid, d), c = cell(cid, d), syms = effSyms(cid, d), notes = dayNotes(cid, d);
+    h += `<div class="day" id="d-${d}" style="border-left-color:${s ? SEV[s].c : 'var(--border)'}">
+      <div class="day-h"><b>${fmtWD(d)}</b><span class="muted small">dzień ${diffDays(il.startDate, d) + 1}</span></div>`;
+    if (syms.length || notes.length) h += `<div class="entry" data-action="day-form" data-child="${cid}" data-date="${d}">${symChips(syms)}${notes.map(n => `<div class="note">${esc(n)}</div>`).join('')}</div>`;
+    else h += `<button class="btn sm" style="margin-top:4px" data-action="day-form" data-child="${cid}" data-date="${d}">+ objawy z tego dnia</button>`;
+    if (c.m.length || c.d.length) h += `<div class="entry" style="cursor:default">${c.m.map(m => mRow(m)).join('')}${c.d.map(x => doseRow(x)).join('')}</div>`;
     h += `</div>`;
   }
   h += `<p style="text-align:center;margin-top:24px"><button class="btn danger" data-action="ill-del" data-id="${il.id}">Usuń tę chorobę</button></p>`;
-  h += `<div style="position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:6">
-    <button class="fab" style="position:static" data-action="dose-form" data-ill="${il.id}">+ Lek</button>
-    <button class="fab" style="position:static" data-action="day-form" data-ill="${il.id}">+ Objawy</button></div>`;
   setTimeout(() => { const c = $('#chart'); if (c) c.scrollLeft = c.scrollWidth; });
+  return h + fabAdd(cid);
+}
+
+/* ---------- Leki ---------- */
+function viewMeds() {
+  setHeader('Leki');
+  const f = state.medKid === 'all' ? null : state.medKid, multi = !f && kids().length > 1;
+  let h = kidFilter('medKid');
+  const slots = slotsOn(today(), f);
+  h += `<h2>Dziś · ${fmtWD(today())}</h2>`;
+  h += slots.length ? `<div class="card">${slots.map(s => slotRow(s, multi)).join('')}</div>` : '<p class="muted small" style="margin:0 4px">Brak zaplanowanych dawek na dziś.</p>';
+  const plans = live('plans').filter(p => !f || p.childId === f);
+  const run = plans.filter(planRunning).sort((a, b) => b.startDate.localeCompare(a.startDate));
+  const done = plans.filter(p => !planRunning(p)).sort((a, b) => (b.stoppedAt || planEnd(b) || '').localeCompare(a.stoppedAt || planEnd(a) || '')).slice(0, 15);
+  h += `<h2>Przypisane leki</h2>` + (run.length ? run.map(p => planCard(p, multi)).join('') : '<p class="muted small" style="margin:0 4px">Brak leków w trakcie.</p>');
+  h += `<div class="btns"><button class="btn primary" data-action="plan-form"${f ? ` data-child="${f}"` : ''}>+ Przypisz lek</button><button class="btn" data-action="dose-form"${f ? ` data-child="${f}"` : ''}>+ Podany jednorazowo</button></div>`;
+  if (AND) h += `<p class="small muted">🔔 Przypomnienia przychodzą na telefon o wyznaczonych godzinach, dopóki lek nie zostanie odwołany lub nie minie czas leczenia. W powiadomieniu możesz od razu kliknąć „Podano”.</p>`;
+  else if ('Notification' in window && Notification.permission !== 'granted') h += `<div class="card small"><b>🔔 Przypomnienia</b><p class="muted" style="margin:4px 0 0">W przeglądarce przypomnienia działają tylko, gdy aplikacja jest otwarta. Pełne przypomnienia (także przy zamkniętej aplikacji) daje wersja APK na Androida.</p><div class="btns"><button class="btn sm" data-action="notif-enable">Włącz powiadomienia</button></div></div>`;
+  const recent = live('doses').filter(d => !f || d.childId === f).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20);
+  if (recent.length) h += `<h2>Ostatnio podane</h2><div class="card">${recent.map(d => doseRow(d, multi, true)).join('')}</div>`;
+  if (done.length) h += `<h2>Zakończone</h2>` + done.map(p => planCard(p, multi)).join('');
   return h;
 }
 
-/* ---------- Historia ---------- */
-function viewHistory() {
-  setHeader('Historia');
-  const ks = kids();
-  let ils = live('illnesses').sort((a, b) => b.startDate.localeCompare(a.startDate));
-  if (histFilter !== 'all') ils = ils.filter(i => i.childId === histFilter);
-  let h = `<div class="chips"><button class="chip ${histFilter === 'all' ? 'on' : ''}" data-action="hist" data-f="all">Wszystkie</button>${ks.map(k =>
-    `<button class="chip ${histFilter === k.id ? 'on' : ''}" data-action="hist" data-f="${k.id}"><span class="dot" style="background:${safeColor(k.color)}"></span>${esc(k.name)}</button>`).join('')}</div>`;
-  if (!ils.length) return h + `<div class="empty"><div class="big">📭</div><p class="muted">Brak zapisanych chorób.</p></div>`;
-  let month = '';
-  for (const il of ils) {
-    const m = il.startDate.slice(0, 7);
-    if (m !== month) { month = m; h += `<h2>${fmtMonth(m + '-01')}</h2>`; }
-    h += illCard(il, histFilter === 'all');
+/* ---------- Pomiary ---------- */
+function viewMeasure() {
+  setHeader('Pomiary');
+  const f = state.mKid === 'all' ? null : state.mKid, multi = !f && kids().length > 1;
+  let h = kidFilter('mKid');
+  const all = live('measurements').filter(m => !f || m.childId === f);
+  const types = [...Object.keys(MT).filter(t => all.some(m => m.type === t)), ...[...new Set(all.map(m => m.type))].filter(t => !MT[t])];
+  if (state.mType !== 'all' && !types.includes(state.mType)) state.mType = 'all';
+  if (types.length > 1) h += `<div class="chips"><button class="chip ${state.mType === 'all' ? 'on' : ''}" data-action="filt" data-k="mType" data-v="all">Wszystkie</button>${types.map(t =>
+    `<button class="chip ${state.mType === t ? 'on' : ''}" data-action="filt" data-k="mType" data-v="${esc(t)}">${mtIcon(t)} ${esc(mtLabel(t))}</button>`).join('')}</div>`;
+  const list = all.filter(m => state.mType === 'all' || m.type === state.mType).sort((a, b) => b.at.localeCompare(a.at));
+  if (!list.length) return h + `<div class="empty"><div class="big">📈</div><p class="muted">Brak pomiarów. Zapisuj saturację, ciśnienie, temperaturę lub własne badania – kilka razy dziennie, niezależnie od choroby.</p>
+    <button class="btn primary" data-action="meas-form"${f ? ` data-child="${f}"` : ''}>+ Dodaj pomiar</button></div>`;
+  for (const t of (state.mType === 'all' ? types : [state.mType])) h += measChart(t, all);
+  let day = '';
+  for (const m of list.slice(0, 300)) {
+    const d = m.at.slice(0, 10);
+    if (d !== day) { if (day) h += '</div>'; day = d; h += `<h2><a href="#/day/${d}" style="color:inherit">${fmtWD(d)}</a></h2><div class="card">`; }
+    h += mRow(m, multi);
   }
-  return h;
+  h += '</div>';
+  return h + `<button class="fab" data-action="meas-form"${f ? ` data-child="${f}"` : ''}>+ Pomiar</button>`;
 }
 
-/* ---------- Dane / wymiana ---------- */
+/* ---------- Dane / synchronizacja ---------- */
 function viewData() {
-  setHeader('Wymiana danych');
+  setHeader('Dane i synchronizacja');
   const le = db.meta.lastExport, li = db.meta.lastImport;
   let h = db.meta.sync ? `<div class="card"><div class="title">⚡ Synchronizacja na żywo</div>
     <p class="small" id="syncStatus" style="margin:8px 0 0">${syncStatusText()}</p>
     <div class="btns"><button class="btn primary" data-action="sync-code">Połącz kolejny telefon</button></div>
+    <div class="btns"><button class="btn sm" data-action="sync-copy-rules">📋 Kopiuj reguły bazy</button></div>
     <div class="btns"><button class="btn danger" data-action="sync-off">Wyłącz synchronizację na tym telefonie</button></div></div>
     <h2>Kopia zapasowa / ręczna wymiana</h2>`
-  : `<div class="card"><div class="title">⚡ Synchronizacja na żywo</div>
+    : `<div class="card"><div class="title">⚡ Synchronizacja na żywo</div>
     <p class="small muted" style="margin:6px 0 0">Zmiana na jednym telefonie pojawia się na drugim po kilku sekundach. Dane są <b>szyfrowane na telefonie</b> – serwer przechowuje tylko szyfrogram, a klucz znają wyłącznie Wasze telefony.</p>
     <div class="btns"><button class="btn primary" data-action="sync-join">Mam kod z drugiego telefonu</button></div>
     <div class="btns"><button class="btn" data-action="sync-setup">Pierwsza konfiguracja</button></div></div>
     <h2>Ręczna wymiana plikiem</h2>`;
   h += `<div class="card"><div class="title">📤 Wyślij dane na drugi telefon</div>
-    <p class="muted small" style="margin:6px 0 0">${db.meta.pending ? `<b style="color:var(--warn)">${db.meta.pending} ${plural(db.meta.pending, 'zmiana', 'zmiany', 'zmian')}</b> od ostatniego wysłania.` : 'Brak nowych zmian.'}
+    <p class="muted small" style="margin:6px 0 0">${!db.meta.sync && db.meta.pending ? `<b style="color:var(--warn)">${db.meta.pending} ${plural(db.meta.pending, 'zmiana', 'zmiany', 'zmian')}</b> od ostatniego wysłania. ` : ''}
     ${le ? 'Ostatnio wysłano: ' + new Date(le).toLocaleString('pl-PL') : ''}</p>
     <div class="btns"><button class="btn primary" data-action="export">Wyślij plik</button></div>
     <div class="btns"><button class="btn sm" data-action="export-dl">Zapisz plik</button><button class="btn sm" data-action="export-copy">Kopiuj jako tekst</button></div></div>
-
     <div class="card"><div class="title">📥 Odbierz dane z drugiego telefonu</div>
-    <p class="muted small" style="margin:6px 0 0">Dane zostaną <b>scalone</b> – nic nie zostanie utracone, a przy zmianie tego samego wpisu wygrywa nowsza wersja.
+    <p class="muted small" style="margin:6px 0 0">Dane zostaną <b>scalone</b> – nic nie zginie, a przy zmianie tego samego wpisu wygrywa nowsza wersja.
     ${li ? '<br>Ostatni import: ' + new Date(li).toLocaleString('pl-PL') : ''}</p>
     <div class="btns"><button class="btn primary" data-action="import">Wybierz plik</button><button class="btn" data-action="import-paste">Wklej tekst</button></div></div>
-
-    <div class="card"><div class="title">Jak zsynchronizować dwa telefony?</div>
-    <ol class="steps"><li>Telefon A: <b>Wyślij plik</b> → wybierz np. WhatsApp, Messenger, e-mail lub Bluetooth i wyślij na telefon B.</li>
-    <li>Telefon B: zapisz/otwórz załącznik, potem tutaj <b>Wybierz plik</b>.</li>
-    <li>Teraz telefon B ma wszystko. Zrób to samo w drugą stronę (B → A), aby A też miał zmiany z B.</li></ol>
-    <p class="muted small">Wskazówka: wymieniajcie się danymi np. po każdej chorobie albo raz w tygodniu. Import można robić wielokrotnie – nic się nie zdubluje.</p></div>
-
     <h2>Ustawienia</h2>
     <div class="card"><label class="f">Nazwa tego telefonu (widoczna przy wpisach)
     <input id="devName" value="${esc(db.meta.deviceName || '')}" placeholder="np. Telefon Mamy"></label></div>
-
     <h2>Dzieci</h2>`;
   for (const k of kids()) h += `<div class="card row link" data-action="child-form" data-id="${k.id}">${avatar(k, true)}<div class="grow">${esc(k.name)}</div><span class="muted small">edytuj ›</span></div>`;
   h += `<button class="btn block" data-action="child-form">+ Dodaj dziecko</button>
     <h2>Zaawansowane</h2>
-    <div class="card small muted">Dane są zapisane tylko na tym telefonie (w pamięci przeglądarki/aplikacji). Nie są wysyłane na żaden serwer.
-    Rekordów: ${COLS.map(c => live(c).length).join(' / ')} (dzieci / choroby / wpisy dni / dawki).
+    <div class="card small muted">Dane są zapisane na tym telefonie${db.meta.sync ? ' i (zaszyfrowane) w Waszej bazie Firebase' : ''}.
+    Rekordów: ${live('children').length} dzieci, ${live('illnesses').length} chorób, ${live('days').length} wpisów dni, ${live('measurements').length} pomiarów, ${live('plans').length} planów leków, ${live('doses').length} dawek.
     <div class="btns"><button class="btn danger" data-action="wipe">Usuń wszystkie dane z tego telefonu</button></div></div>`;
   return h;
 }
 
 /* ================== Arkusze (formularze) ================== */
 let F = null; // stan bieżącego formularza
-function openSheet(html) { $('#sheetBody').innerHTML = html; $('#sheet').classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+function openSheet(html) { $('#sheetBody').innerHTML = html; $('#sheet').classList.remove('hidden'); document.body.style.overflow = 'hidden'; $('#sheetBody').scrollTop = 0; }
 function closeSheet() { $('#sheet').classList.add('hidden'); document.body.style.overflow = ''; F = null; }
-const actionsBar = (delAction, id) => `<div class="sheet-actions">${id && delAction ? `<button type="button" class="btn danger" data-action="${delAction}" data-id="${id}">Usuń</button>` : ''}<span class="sp"></span>
+const actionsBar = (delAction, show) => `<div class="sheet-actions">${show && delAction ? `<button type="button" class="btn danger" data-action="${delAction}">Usuń</button>` : ''}<span class="sp"></span>
   <button type="button" class="btn" data-action="close">Anuluj</button><button class="btn primary" type="submit">Zapisz</button></div>`;
+function kidChips(sel) {
+  const ks = kids();
+  if (ks.length < 2) return '';
+  return `<div class="flabel">Dziecko</div><div class="chips wrap">${ks.map(k => `<button type="button" class="chip ${k.id === sel ? 'on' : ''}" data-action="pick-kid" data-id="${k.id}"><span class="dot" style="background:${safeColor(k.color)}"></span>${esc(k.name)}</button>`).join('')}</div>`;
+}
+const needKid = () => { if (kids().length) return false; toast('Najpierw dodaj dziecko'); childForm(); return true; };
 
 function childForm(id) {
   const k = id ? get('children', id) : null;
@@ -658,200 +1038,298 @@ function childForm(id) {
     <label class="f">Data urodzenia <input type="date" name="birthDate" value="${esc(k ? k.birthDate || '' : '')}"></label>
     <div class="flabel">Kolor</div><div class="colors" id="colors"></div>
     <label class="f" style="margin-top:12px">Notatki (alergie, waga, choroby przewlekłe…) <textarea name="notes">${esc(k ? k.notes || '' : '')}</textarea></label>
-    ${actionsBar('child-del', id)}</form>`);
+    ${actionsBar('child-del', !!k)}</form>`);
   renderColors();
 }
-function renderColors() {
-  $('#colors').innerHTML = COLORS.map(c => `<button type="button" style="background:${c}" class="${c === F.color ? 'sel' : ''}" data-action="color" data-c="${c}"></button>`).join('');
-}
+function renderColors() { $('#colors').innerHTML = COLORS.map(c => `<button type="button" style="background:${c}" class="${c === F.color ? 'sel' : ''}" data-action="color" data-c="${c}"></button>`).join(''); }
 
-function illForm(id, childId) {
+function illForm(id, cid) {
+  if (needKid()) return;
   const il = id ? get('illnesses', id) : null;
-  const ks = kids();
-  if (!ks.length) { toast('Najpierw dodaj dziecko'); return childForm(); }
-  const cid = il ? il.childId : (childId || (ks.length === 1 ? ks[0].id : ''));
-  F = { type: 'illness', id };
-  const sugg = [...new Set([...live('illnesses').map(i => i.title), ...ILLNESS_SUGGEST])];
+  F = { type: 'illness', id, cid: il ? il.childId : (cid || defaultKid()) };
+  const sugg = [...new Set([...live('illnesses').map(i => i.title).filter(Boolean), ...ILLNESS_SUGGEST])];
   openSheet(`<h3>${il ? 'Edytuj chorobę' : 'Nowa choroba'}</h3><form data-form="illness">
-    <label class="f">Dziecko <select name="childId" required><option value="">— wybierz —</option>${ks.map(k => `<option value="${k.id}" ${k.id === cid ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
-    <label class="f">Co to za choroba? <input name="title" list="illSugg" required maxlength="60" placeholder="np. Przeziębienie" value="${esc(il ? il.title : '')}"></label>
+    ${!il ? '<p class="hint">Zwykle nie trzeba tego robić ręcznie: wpisuj objawy, a jeśli utrzymają się drugi dzień, choroba zapisze się sama.</p>' : ''}
+    <div id="kidChips">${kidChips(F.cid)}</div>
+    <label class="f">Nazwa (opcjonalnie) <input name="title" list="illSugg" maxlength="60" placeholder="np. Angina – można zostawić puste" value="${esc(il ? il.title || '' : '')}"></label>
     <datalist id="illSugg">${sugg.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
     <div class="two"><label class="f">Początek <input type="date" name="startDate" required value="${esc(il ? il.startDate : today())}"></label>
     <label class="f">Koniec <input type="date" name="endDate" value="${esc(il ? il.endDate || '' : '')}"></label></div>
     <p class="muted small" style="margin:-6px 0 12px">Zostaw „Koniec” puste, jeśli choroba trwa.</p>
     <label class="f">Notatki (diagnoza, wizyta u lekarza, zalecenia…) <textarea name="notes">${esc(il ? il.notes || '' : '')}</textarea></label>
-    ${actionsBar('ill-del', id)}</form>`);
+    ${actionsBar('ill-del', !!il)}</form>`);
 }
 
-function dayForm(id, illId, date) {
-  let e = id ? get('days', id) : null;
-  if (!e && illId) {
-    const d = date || today();
-    e = daysOf(illId).find(x => x.date === d) || null; // edytuj istniejący wpis z tego dnia
-  }
-  const il = get('illnesses', e ? e.illnessId : illId);
-  if (!il) return;
-  const k = get('children', il.childId);
-  let copied = false;
+/* --- objawy / notatka dnia --- */
+function dayForm(cid, date) {
+  if (needKid()) return;
+  cid = cid || defaultKid(); date = isYmd(date) ? date : today();
+  const ents = cell(cid, date).e;
   const sym = new Map();
-  if (e) (e.symptoms || []).forEach(s => sym.set(s.name, s.sev));
-  else {
-    const prev = daysOf(il.id).filter(x => x.date < (date || today())).sort((a, b) => b.date.localeCompare(a.date))[0];
-    if (prev && (prev.symptoms || []).length) { prev.symptoms.forEach(s => sym.set(s.name, s.sev)); copied = true; }
-  }
-  F = { type: 'day', id: e ? e.id : null, illId: il.id, childId: il.childId, sym, extra: [] };
-  openSheet(`<h3>Objawy · ${esc(k ? k.name : '')}</h3><form data-form="day">
-    <div class="two"><label class="f">Dzień <input type="date" name="date" required value="${esc(e ? e.date : (date || today()))}"></label>
-    <label class="f">Najwyższa temp. (°C) <input name="temp" inputmode="decimal" placeholder="np. 38,5" value="${e && e.temp ? String(e.temp).replace('.', ',') : ''}"></label></div>
-    <div class="flabel">Objawy i ich nasilenie (1 – bardzo łagodne … 5 – bardzo silne)</div>
-    ${copied ? '<p class="muted small" style="margin:0 0 8px">Skopiowano objawy z poprzedniego dnia – popraw nasilenie lub usuń te, które minęły.</p>' : ''}
+  let carried = null;
+  if (ents.length) effSyms(cid, date).forEach(s => sym.set(s.name, s.sev));
+  else { const c = carry(cid, date); if (c.syms.length) { c.syms.forEach(s => sym.set(s.name, s.sev)); carried = c.from; } }
+  const notes = ents.map(x => x.notes).filter(Boolean).join('\n');
+  F = { type: 'day', cid, date, sym, extra: [], ids: ents.map(x => x.id) };
+  openSheet(`<h3>Objawy · ${esc(kidName(cid))}</h3><form data-form="day">
+    <div id="kidChips">${kidChips(cid)}</div>
+    <label class="f">Dzień <input type="date" name="date" required value="${date}"></label>
+    ${carried ? `<p class="hint">Objawy z ${relDay(carried)} – oceń, jak jest teraz. Ustaw <b>0</b>, jeśli objaw minął (następnego dnia już się nie pojawi).</p>` : ''}
+    <div class="flabel">Objawy i nasilenie: 0 – minęło · 1 – bardzo łagodne … 5 – bardzo silne</div>
     <div id="symSel"></div>
     <div class="flabel" style="margin-top:10px">Dodaj objaw</div>
-    <div id="symAdd" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+    <div id="symAdd" class="chips wrap"></div>
     <div class="row" style="margin-top:8px"><input class="inp" id="customSym" placeholder="Inny objaw…" maxlength="40" style="margin:0"><button type="button" class="btn" data-action="sym-custom">Dodaj</button></div>
-    <label class="f" style="margin-top:12px">Notatka (samopoczucie, sen, jedzenie, lekarz…) <textarea name="notes">${esc(e ? e.notes || '' : '')}</textarea></label>
-    ${actionsBar('day-del', e && e.id)}</form>`);
+    <label class="f" style="margin-top:12px">Zmierzona temperatura (opcjonalnie, doda się do pomiarów) <input name="temp" inputmode="decimal" placeholder="np. 38,5"></label>
+    <label class="f">Co się działo (notatka) <textarea name="notes">${esc(notes)}</textarea></label>
+    ${actionsBar('day-del', ents.length > 0)}</form>`);
   renderSym();
 }
 function renderSym() {
   const sel = [...F.sym.entries()];
   $('#symSel').innerHTML = sel.length ? sel.map(([n, v]) => `<div class="symrow"><div class="row"><b>${esc(n)}</b>
     <span class="row" style="gap:4px"><span class="muted small">${SEV[v].l}</span><button type="button" class="x" data-action="sym-toggle" data-name="${esc(n)}" aria-label="Usuń">×</button></span></div>
-    <div class="sevpick">${[1, 2, 3, 4, 5].map(s => `<button type="button" style="--c:${SEV[s].c}" class="${s === v ? 'sel' : ''}" data-action="sym-sev" data-name="${esc(n)}" data-sev="${s}">${s}</button>`).join('')}</div></div>`).join('')
-    : '<p class="muted small" style="margin:0 0 6px">Brak – dotknij objawu poniżej, aby go dodać.</p>';
-  const names = [...new Set([...allSymptomNames(), ...F.extra])].filter(n => !F.sym.has(n));
+    <div class="sevpick">${[0, 1, 2, 3, 4, 5].map(s => `<button type="button" style="--c:${SEV[s].c}" class="${s === v ? 'sel' : ''}" data-action="sym-sev" data-name="${esc(n)}" data-sev="${s}">${s}</button>`).join('')}</div></div>`).join('')
+    : '<p class="muted small" style="margin:0 0 6px">Brak objawów – dotknij poniżej, aby dodać. Możesz też zapisać samą notatkę.</p>';
+  const names = [...new Set([...DEFAULT_SYMPTOMS, ...live('days').flatMap(d => (d.symptoms || []).map(s => s.name)), ...F.extra])].filter(n => !F.sym.has(n));
   $('#symAdd').innerHTML = names.map(n => `<button type="button" class="chip" data-action="sym-toggle" data-name="${esc(n)}">+ ${esc(n)}</button>`).join('');
 }
 
-function doseForm(id, illId, preset) {
+/* --- pomiar --- */
+function measForm(id, cid, date, type) {
+  if (needKid()) return;
+  const m = id ? get('measurements', id) : null;
+  cid = m ? m.childId : (cid || defaultKid());
+  const at = m ? m.at : (isYmd(date) && date !== today() ? `${date}T${hhmm()}` : nowLocal());
+  let mtype = m ? m.type : (type || db.meta.lastMType || 'spo2');
+  if (!MT[mtype] && !customTypes().includes(mtype)) mtype = 'spo2';
+  F = { type: 'meas', id, cid, mtype, m };
+  openSheet(`<h3>${m ? 'Edytuj pomiar' : 'Pomiar'} · <span id="kidN">${esc(kidName(cid))}</span></h3><form data-form="meas">
+    <div id="kidChips">${kidChips(cid)}</div>
+    <div class="flabel">Rodzaj</div><div id="mtypes" class="chips wrap"></div>
+    <div id="mfields" style="margin-top:6px"></div>
+    <label class="f">Kiedy <input type="datetime-local" name="at" required value="${esc(at)}"></label>
+    <label class="f">Notatka <input name="notes" maxlength="200" value="${esc(m ? m.notes || '' : '')}" placeholder="np. podczas snu, po inhalacji"></label>
+    <div class="sheet-actions">${m ? '<button type="button" class="btn danger" data-action="meas-del">Usuń</button>' : ''}<span class="sp"></span>
+    ${m ? '<button type="button" class="btn" data-action="close">Anuluj</button>' : '<button class="btn" type="submit" data-again="1">Zapisz i kolejny</button>'}<button class="btn primary" type="submit">Zapisz</button></div></form>`);
+  renderMTypes(); renderMFields();
+}
+function renderMTypes() {
+  const ts = [...Object.keys(MT), ...customTypes()];
+  $('#mtypes').innerHTML = ts.map(t => `<button type="button" class="chip ${t === F.mtype ? 'on' : ''}" data-action="mt" data-t="${esc(t)}">${mtIcon(t)} ${esc(mtLabel(t))}</button>`).join('')
+    + `<button type="button" class="chip ${F.mtype === 'new' ? 'on' : ''}" data-action="mt" data-t="new">+ Inne badanie</button>`;
+}
+function renderMFields() {
+  const m = F.m && F.m.type === F.mtype ? F.m : {}, t = F.mtype;
+  const val = v => v != null ? String(v).replace('.', ',') : '';
+  let h;
+  if (t === 'bp') h = `<div class="two"><label class="f">Skurczowe <input name="v1" inputmode="decimal" value="${val(m.v1)}" placeholder="np. 110"></label>
+    <label class="f">Rozkurczowe <input name="v2" inputmode="decimal" value="${val(m.v2)}" placeholder="np. 70"></label></div>
+    <label class="f">Tętno (opcjonalnie) <input name="v3" inputmode="decimal" value="${val(m.v3)}"></label>`;
+  else if (MT[t]) h = `<label class="f">${MT[t].l} (${MT[t].u}) <input name="v1" inputmode="decimal" value="${val(m.v1)}" placeholder="${MT[t].ph || ''}"></label>`;
+  else if (t === 'new') h = `<div class="two"><label class="f">Nazwa badania <input name="name" maxlength="40" placeholder="np. Glukoza, CRP"></label>
+    <label class="f">Jednostka <input name="unit" maxlength="15" placeholder="np. mg/dl"></label></div>
+    <label class="f">Wynik <input name="val" maxlength="60" placeholder="liczba lub opis, np. ujemny"></label>`;
+  else {
+    const unit = m.unit || (live('measurements').find(x => x.type === t && x.unit) || {}).unit || '';
+    h = `<label class="f">${esc(mtLabel(t))}${unit ? ' (' + esc(unit) + ')' : ''} <input name="val" maxlength="60" value="${esc(m.v1 != null ? val(m.v1) : m.text || '')}" placeholder="liczba lub opis"></label>
+      <input type="hidden" name="unit" value="${esc(unit)}">`;
+  }
+  $('#mfields').innerHTML = h;
+}
+
+/* --- podany lek --- */
+function doseForm(id, cid, date, preset) {
+  if (needKid()) return;
   const d = id ? get('doses', id) : null;
-  const il = get('illnesses', d ? d.illnessId : illId);
-  if (!il) return;
-  const k = get('children', il.childId);
-  F = { type: 'dose', id, illId: il.id, childId: il.childId };
-  // szybkie wybory: leki tego dziecka (najnowsze najpierw)
-  const seen = new Set(), quick = [];
-  for (const x of live('doses').filter(x => x.childId === il.childId).sort((a, b) => b.at.localeCompare(a.at))) {
+  cid = d ? d.childId : (cid || defaultKid());
+  F = { type: 'dose', id, cid, date, planId: d ? d.planId || null : (preset && preset.planId) || null, slot: d ? d.slot || null : null };
+  const at = d ? d.at : (isYmd(date) && date !== today() ? `${date}T${hhmm()}` : nowLocal());
+  const plans = d ? [] : live('plans').filter(p => p.childId === cid && planRunning(p));
+  const seen = new Set(plans.map(p => norm(p.name) + '|' + norm(p.dose))), quick = [];
+  if (!d) for (const x of live('doses').filter(x => x.childId === cid).sort((a, b) => b.at.localeCompare(a.at))) {
     const key = norm(x.name) + '|' + norm(x.dose);
     if (!seen.has(key)) { seen.add(key); quick.push(x); }
-    if (quick.length >= 8) break;
+    if (quick.length >= 6) break;
   }
-  const names = [...new Set(live('doses').map(x => x.name.trim()))];
+  const names = [...new Set([...live('doses'), ...live('plans')].map(x => x.name.trim()))];
   const v = d || preset || {};
-  openSheet(`<h3>Podany lek · ${esc(k ? k.name : '')}</h3><form data-form="dose">
-    ${!d && quick.length ? `<div class="flabel">Szybki wybór</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${quick.map(q =>
+  openSheet(`<h3>${d ? 'Edytuj podany lek' : 'Podany lek'} · ${esc(kidName(cid))}</h3><form data-form="dose">
+    <div id="kidChips">${kidChips(cid)}</div>
+    ${plans.length || quick.length ? `<div class="flabel">Szybki wybór</div><div class="chips wrap" style="margin-bottom:8px">${plans.map(p =>
+      `<button type="button" class="chip" data-action="dose-quick" data-plan="${p.id}" data-n="${esc(p.name)}" data-d="${esc(p.dose || '')}">🗓️ ${esc(p.name)} ${esc(p.dose || '')}</button>`).join('')}${quick.map(q =>
       `<button type="button" class="chip" data-action="dose-quick" data-n="${esc(q.name)}" data-d="${esc(q.dose || '')}">💊 ${esc(q.name)} ${esc(q.dose || '')}</button>`).join('')}</div>` : ''}
     <label class="f">Nazwa leku <input name="name" list="medSugg" required maxlength="60" placeholder="np. Ibuprofen" value="${esc(v.name || '')}"></label>
     <datalist id="medSugg">${names.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
     <label class="f">Dawka <input name="dose" maxlength="40" placeholder="np. 5 ml, 1 tabletka, 250 mg" value="${esc(v.dose || '')}"></label>
-    <label class="f">Kiedy podano <input type="datetime-local" name="at" required value="${esc(d ? d.at : nowLocal())}"></label>
+    <label class="f">Kiedy podano <input type="datetime-local" name="at" required value="${esc(at)}"></label>
     <label class="f">Notatka <input name="notes" maxlength="200" placeholder="np. zwymiotował po 10 min" value="${esc(d ? d.notes || '' : '')}"></label>
-    ${actionsBar('dose-del', id)}</form>`);
+    ${actionsBar('dose-del', !!d)}</form>`);
+}
+
+/* --- przypisany lek (plan) --- */
+function planForm(id, cid) {
+  if (needKid()) return;
+  const p = id ? get('plans', id) : null;
+  cid = p ? p.childId : (cid || defaultKid());
+  F = { type: 'plan', id, cid, times: p ? [...(p.times || [])] : ['08:00', '20:00'], days: p ? (p.days || 0) : 7 };
+  const names = [...new Set([...live('doses'), ...live('plans')].map(x => x.name.trim()))];
+  openSheet(`<h3>${p ? 'Edytuj przypisany lek' : 'Przypisz lek'}</h3><form data-form="plan">
+    <div id="kidChips">${kidChips(cid)}</div>
+    <label class="f">Nazwa leku <input name="name" list="medSugg2" required maxlength="60" placeholder="np. Amoksycylina, witamina D" value="${esc(p ? p.name : '')}"></label>
+    <datalist id="medSugg2">${names.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
+    <label class="f">Dawka <input name="dose" maxlength="40" placeholder="np. 5 ml, 1 tabletka" value="${esc(p ? p.dose || '' : '')}"></label>
+    <div class="flabel">Ile razy dziennie</div><div class="chips wrap" id="timesN"></div>
+    <div id="times"></div>
+    <label class="f">Od kiedy <input type="date" name="startDate" required value="${esc(p ? p.startDate : today())}"></label>
+    <div class="flabel">Jak długo</div><div class="chips wrap" id="durs"></div>
+    <label class="f" id="daysWrap">Liczba dni <input name="days" inputmode="numeric" maxlength="3" value="${F.days || ''}"></label>
+    <label class="f">Uwagi (np. po jedzeniu, profilaktycznie) <input name="notes" maxlength="200" value="${esc(p ? p.notes || '' : '')}"></label>
+    ${p && planRunning(p) ? '<button type="button" class="btn block" data-action="plan-stop" data-id="' + p.id + '">Odwołaj lek od teraz</button>' : ''}
+    ${actionsBar('plan-del', !!p)}</form>`);
+  renderTimes(); renderDurs();
+}
+function renderTimes() {
+  const n = F.times.length;
+  $('#timesN').innerHTML = [1, 2, 3, 4, 5, 6].map(i => `<button type="button" class="chip ${n === i ? 'on' : ''}" data-action="times-n" data-n="${i}">${i}×</button>`).join('')
+    + `<button type="button" class="chip ${n === 0 ? 'on' : ''}" data-action="times-n" data-n="0">doraźnie</button>`;
+  $('#times').innerHTML = n ? `<div class="flabel">O których godzinach (przypomnienia)</div><div class="times">${F.times.map((t, i) => `<input type="time" class="inp" data-ti="${i}" value="${t}" required>`).join('')}</div>`
+    : '<p class="muted small">Doraźnie – bez stałych godzin i bez przypomnień. Podanie zapiszesz przyciskiem „+ Lek”.</p>';
+}
+function renderDurs() {
+  $('#durs').innerHTML = [3, 5, 7, 10, 14, 30].map(d => `<button type="button" class="chip ${F.days === d ? 'on' : ''}" data-action="dur" data-d="${d}">${d} dni</button>`).join('')
+    + `<button type="button" class="chip ${!F.days ? 'on' : ''}" data-action="dur" data-d="0">do odwołania</button>`;
+  $('#daysWrap').style.display = F.days ? '' : 'none';
+  const inp = $('form[data-form=plan] [name=days]');
+  if (inp && F.days && +inp.value !== F.days) inp.value = F.days;
 }
 
 /* ================== Akcje ================== */
+const ADD_ITEMS = [
+  ['day-form', '🤒', 'Objawy / notatka dnia', 'z oceną nasilenia; objawy przechodzą na kolejny dzień'],
+  ['meas-form', '📈', 'Pomiar', 'saturacja, ciśnienie, temperatura, tętno, inne badanie'],
+  ['dose-form', '💊', 'Podany lek', 'zapisz, że lek został podany'],
+  ['plan-form', '🗓️', 'Przypisz lek', 'dawka, godziny, ile dni lub do odwołania + przypomnienia'],
+  ['ill-form', '🏥', 'Choroba ręcznie', 'zwykle tworzy się sama z objawów'],
+  ['child-form', '👶', 'Dziecko', '']];
 const A = {
   close: closeSheet,
   go: el => { location.hash = el.dataset.href; },
   'go-day': el => { const t = document.getElementById('d-' + el.dataset.date); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
+  'go-meas': el => { state.mKid = el.dataset.id; state.mType = 'all'; location.hash = '#/measure'; },
+  'add-menu': el => {
+    const cid = el.dataset.child || '';
+    openSheet(`<h3>Dodaj</h3><div class="menu">${ADD_ITEMS.map(([a, i, t, s]) => `<button class="mi" data-action="${a}"${a !== 'child-form' && cid ? ` data-child="${cid}"` : ''}>
+      <span class="ic">${i}</span><span class="grow"><b>${t}</b>${s ? `<span class="muted small">${s}</span>` : ''}</span></button>`).join('')}</div>
+      <div class="sheet-actions"><span class="sp"></span><button class="btn" data-action="close">Zamknij</button></div>`);
+  },
   'child-form': el => childForm(el.dataset.id),
   'ill-form': el => illForm(el.dataset.id, el.dataset.child),
-  'day-form': el => dayForm(el.dataset.id, el.dataset.ill, el.dataset.date),
-  'dose-form': el => doseForm(el.dataset.id, el.dataset.ill),
-  'dose-again': el => { const d = get('doses', el.dataset.id); if (d) doseForm(null, d.illnessId, { name: d.name, dose: d.dose }); },
-  'dose-quick': el => { const f = $('form[data-form=dose]'); f.name.value = el.dataset.n; f.dose.value = el.dataset.d; },
+  'day-form': el => dayForm(el.dataset.child, el.dataset.date),
+  'meas-form': el => measForm(el.dataset.id, el.dataset.child, el.dataset.date),
+  'dose-form': el => doseForm(el.dataset.id, el.dataset.child, el.dataset.date),
+  'plan-form': el => planForm(el.dataset.id, el.dataset.child),
+  'pick-kid': el => {
+    const id = el.dataset.id;
+    db.meta.lastKid = id;
+    if (F.type === 'day') return dayForm(id, $('form[data-form=day] [name=date]').value);
+    if (F.type === 'dose' && !F.id) return doseForm(null, id, F.date);
+    F.cid = id;
+    $('#kidChips').innerHTML = kidChips(id);
+    if ($('#kidN')) $('#kidN').textContent = kidName(id);
+  },
   color: el => { F.color = el.dataset.c; renderColors(); },
   cal: el => { calYear[el.dataset.child] = +el.dataset.y; render(); },
-  hist: el => { histFilter = el.dataset.f; render(); },
+  filt: el => { state[el.dataset.k] = el.dataset.v; render(); },
   'sym-toggle': el => { const n = el.dataset.name; if (F.sym.has(n)) F.sym.delete(n); else F.sym.set(n, 3); renderSym(); },
   'sym-sev': el => { F.sym.set(el.dataset.name, +el.dataset.sev); renderSym(); },
   'sym-custom': () => {
-    const inp = $('#customSym'); const n = inp.value.trim(); if (!n) return;
-    const existing = allSymptomNames().concat(F.extra).find(x => norm(x) === norm(n));
+    const inp = $('#customSym'), n = inp.value.trim();
+    if (!n) return;
+    const existing = [...DEFAULT_SYMPTOMS, ...F.extra, ...live('days').flatMap(d => (d.symptoms || []).map(s => s.name))].find(x => norm(x) === norm(n));
     const name = existing || n[0].toUpperCase() + n.slice(1);
     if (!existing) F.extra.push(name);
     F.sym.set(name, 3); inp.value = ''; renderSym();
   },
-  'child-del': el => {
-    const k = get('children', el.dataset.id);
-    if (k && confirm(`Usunąć ${k.name} razem z całą historią chorób? Tej operacji nie można cofnąć (usunięcie trafi też na drugi telefon przy następnej wymianie).`)) {
+  'sym-gone': el => {
+    const cid = el.dataset.child, c = carry(cid, today());
+    upsert('days', { id: uid(), childId: cid, date: today(), symptoms: c.syms.map(s => ({ name: s.name, sev: 0 })), notes: '' });
+    toast(autoIllness(cid, today()) || 'Zapisano – objawy minęły');
+    render();
+  },
+  mt: el => { F.mtype = el.dataset.t; renderMTypes(); renderMFields(); const i = $('#mfields input'); if (i) i.focus(); },
+  'times-n': el => {
+    const n = +el.dataset.n;
+    F.times = n ? (F.times.length === n ? F.times : [...TIMES_PRESET[n]]) : [];
+    renderTimes();
+  },
+  dur: el => { F.days = +el.dataset.d; renderDurs(); },
+  'dose-quick': el => {
+    const f = $('form[data-form=dose]');
+    f.name.value = el.dataset.n; f.dose.value = el.dataset.d;
+    F.planId = el.dataset.plan || null; F.slot = null;
+    if (F.planId) { // przypisz do najbliższej niepodanej dawki z planu (±3 godz.)
+      const p = get('plans', F.planId), now = Date.now();
+      const near = planSlots(p, today()).filter(s => !slotDose(p, s)).map(s => [s, Math.abs(new Date(s).getTime() - now)]).filter(x => x[1] <= 3 * 36e5).sort((a, b) => a[1] - b[1])[0];
+      if (near) F.slot = near[0];
+    }
+  },
+  give: el => giveSlot(el.dataset.plan, el.dataset.slot),
+  'child-del': () => {
+    const k = get('children', F.id);
+    if (k && confirm(`Usunąć ${k.name} razem z całą historią (choroby, objawy, pomiary, leki)? Tej operacji nie można cofnąć.`)) {
       removeChild(k.id); closeSheet(); location.hash = '#/'; render(); toast('Usunięto');
     }
   },
   'ill-del': el => {
-    if (confirm('Usunąć tę chorobę wraz ze wszystkimi wpisami i lekami?')) {
-      const il = get('illnesses', el.dataset.id);
-      removeIllness(el.dataset.id); closeSheet(); location.hash = il ? '#/child/' + il.childId : '#/'; render(); toast('Usunięto');
+    const id = el.dataset.id || F.id, il = get('illnesses', id);
+    if (il && confirm('Usunąć tę chorobę? Objawy, pomiary i leki z tych dni zostaną w kalendarzu.')) {
+      tomb('illnesses', id); save(); closeSheet(); location.hash = '#/child/' + il.childId; render(); toast('Usunięto');
     }
   },
-  'day-del': el => { if (confirm('Usunąć wpis z tego dnia?')) { tomb('days', el.dataset.id); save(); closeSheet(); render(); } },
-  'dose-del': el => { if (confirm('Usunąć tę dawkę leku?')) { tomb('doses', el.dataset.id); save(); closeSheet(); render(); } },
+  'day-del': () => {
+    if (!confirm('Usunąć objawy i notatkę z tego dnia?')) return;
+    const { cid, date } = F;
+    F.ids.forEach(id => tomb('days', id)); save(); closeSheet();
+    autoIllness(cid, date); render();
+  },
+  'meas-del': () => { if (confirm('Usunąć ten pomiar?')) { tomb('measurements', F.id); save(); closeSheet(); render(); } },
+  'dose-del': () => { if (confirm('Usunąć ten wpis o podaniu leku?')) { tomb('doses', F.id); save(); closeSheet(); render(); } },
+  'plan-del': () => {
+    if (confirm('Usunąć ten lek z listy przypisanych? (Zapisane podania zostaną.) Jeśli lek się skończył, lepiej użyć „Odwołaj”.')) {
+      tomb('plans', F.id); save(); closeSheet(); render();
+    }
+  },
+  'plan-stop': el => {
+    const p = get('plans', el.dataset.id);
+    if (p && confirm(`Odwołać ${p.name} (${kidName(p.childId)})? Przypomnienia przestaną przychodzić.`)) {
+      upsert('plans', { ...p, stoppedAt: nowLocal() }); closeSheet(); render(); toast('Lek odwołany');
+    }
+  },
   'ill-end': el => {
     const il = get('illnesses', el.dataset.id); if (!il) return;
-    const lastDay = daysOf(il.id).map(d => d.date).sort().pop();
-    let end = today(); if (end < il.startDate) end = il.startDate;
-    upsert('illnesses', { ...il, endDate: end }); render();
-    toast('Zakończono ' + fmtD(end) + (lastDay && lastDay < end ? ' – datę można zmienić w „Edytuj”' : ''));
+    const ds = entryDates(il.childId).filter(d => d >= il.startDate && d <= today());
+    const lastSym = ds.filter(d => symptomatic(il.childId, d)).pop();
+    const end = lastSym || (ds.length ? il.startDate : today());
+    upsert('illnesses', { ...il, endDate: end < il.startDate ? il.startDate : end }); render();
+    toast('Zakończono ' + fmtD(end) + ' – datę można zmienić w „Edytuj”');
   },
   'ill-reopen': el => { const il = get('illnesses', el.dataset.id); if (il) { const c = { ...il }; delete c.endDate; upsert('illnesses', c); render(); } },
   'share-ill': el => shareIllness(el.dataset.id),
+  'notif-enable': () => { Notification.requestPermission().then(() => render()); },
   export: () => exportData('share'),
   'export-dl': () => exportData('download'),
   'export-copy': () => exportData('copy'),
   import: () => $('#fileIn').click(),
   'import-paste': () => {
     F = { type: 'paste' };
-    openSheet(`<h3>Wklej dane</h3><form data-form="paste"><p class="muted small">Wklej tekst skopiowany na drugim telefonie przyciskiem „Kopiuj jako tekst”.</p>
+    openSheet(`<h3>Wklej dane</h3><form data-form="paste"><p class="muted small">Wklej tekst skopiowany na drugim telefonie („Kopiuj jako tekst”) albo kod parowania.</p>
       <textarea class="inp" name="txt" style="min-height:160px" required></textarea>
       <div class="sheet-actions"><span class="sp"></span><button type="button" class="btn" data-action="close">Anuluj</button><button class="btn primary">Importuj</button></div></form>`);
   },
-  'sync-setup': () => {
-    F = { type: 'sync-setup' };
-    openSheet(`<h3>Pierwsza konfiguracja</h3>
-      <p class="small muted" style="margin-top:0">Robisz to tylko raz, na jednym telefonie. Drugi telefon połączysz potem kodem.</p>
-      <details class="help" open><summary>Jak założyć darmową bazę (ok. 5 minut)</summary><ol>
-      <li>Wejdź na <b>console.firebase.google.com</b> i zaloguj się kontem Google.</li>
-      <li><b>Utwórz projekt</b> (dowolna nazwa, np. „zdrowie-dzieci”; Google Analytics możesz wyłączyć).</li>
-      <li>W menu po lewej: <b>Kompilacja → Realtime Database → Utwórz bazę danych</b>. Lokalizacja: <b>Belgia (europe-west1)</b>, tryb: <b>zablokowany</b>.</li>
-      <li>W zakładce <b>Reguły</b> zastąp całą treść regułami z przycisku poniżej i kliknij <b>Opublikuj</b>.<br>
-        <button type="button" class="btn sm" style="margin-top:6px" data-action="sync-copy-rules">📋 Kopiuj reguły</button></li>
-      <li>W zakładce <b>Dane</b> skopiuj adres bazy (zaczyna się od https:// i kończy na <i>firebasedatabase.app</i>) i wklej go poniżej.</li></ol></details>
-      <form data-form="sync-setup"><label class="f">Adres bazy danych <input name="url" required inputmode="url" autocomplete="off" placeholder="https://…firebasedatabase.app"></label>
-      <div class="sheet-actions"><span class="sp"></span><button type="button" class="btn" data-action="close">Anuluj</button><button class="btn primary" type="submit">Połącz</button></div></form>`);
-  },
-  'sync-copy-rules': () => copyText(FIREBASE_RULES, 'Reguły skopiowane – wklej je w Firebase'),
-  'sync-join': () => {
-    F = { type: 'sync-join' };
-    openSheet(`<h3>Połącz z drugim telefonem</h3><form data-form="sync-join">
-      <p class="small muted" style="margin-top:0">Na telefonie, który już ma włączoną synchronizację: <b>Wymiana danych → Połącz kolejny telefon</b> i wyślij kod tutaj (np. WhatsAppem). Potem wklej go poniżej.</p>
-      <textarea class="inp code" name="code" required placeholder="ZD1:…"></textarea>
-      <p class="small muted">Dane z obu telefonów zostaną połączone – nic nie zginie.</p>
-      <div class="sheet-actions"><span class="sp"></span><button type="button" class="btn" data-action="close">Anuluj</button><button class="btn primary" type="submit">Połącz</button></div></form>`);
-  },
-  'sync-code': () => {
-    const code = pairCode();
-    openSheet(`<h3>Kod parowania</h3>
-      <p class="small muted" style="margin-top:0">Wyślij ten kod na drugi telefon i tam wybierz <b>Wymiana danych → Mam kod z drugiego telefonu</b>.
-      W aplikacji na Androida wystarczy też udostępnić kod bezpośrednio do „Zdrowie dzieci”.</p>
-      <textarea class="inp code" readonly>${esc(code)}</textarea>
-      <p class="small" style="color:var(--danger)">⚠️ Kod daje pełny dostęp do danych dzieci – wysyłaj go tylko do zaufanej osoby.</p>
-      <div class="sheet-actions"><button type="button" class="btn" data-action="close">Zamknij</button><span class="sp"></span>
-      <button type="button" class="btn" data-action="sync-copy-code">Kopiuj</button><button type="button" class="btn primary" data-action="sync-share-code">Wyślij</button></div>`);
-  },
-  'sync-copy-code': () => copyText(pairCode(), 'Kod skopiowany'),
-  'sync-share-code': async () => {
-    const code = pairCode();
-    if (AND) return AND.shareText('Kod parowania – Zdrowie dzieci', code);
-    if (navigator.share) { try { await navigator.share({ text: code }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    copyText(code, 'Kod skopiowany');
-  },
-  'sync-off': () => {
-    if (!confirm('Wyłączyć synchronizację na tym telefonie? Dane zostaną na telefonie, ale zmiany przestaną być przesyłane.')) return;
-    stopStream(); delete db.meta.sync; delete db.meta.dirty; syncKey = null; save(); setSync('off'); render();
-  },
   wipe: () => {
     if (confirm('Na pewno usunąć WSZYSTKIE dane z tego telefonu? Zrób wcześniej eksport, jeśli chcesz je zachować.') && confirm('Ostatnie potwierdzenie – usunąć wszystko?')) {
-      stopStream(); localStorage.removeItem(KEY); db = load(); save(); updateSyncUI(); location.hash = '#/'; render(); toast('Dane usunięte');
+      stopStream(); localStorage.removeItem(KEY); db = load(); save(); location.hash = '#/'; render(); toast('Dane usunięte');
     }
   },
 };
@@ -862,43 +1340,104 @@ document.addEventListener('click', e => {
   if (fn) { e.preventDefault(); fn(el, e); }
 });
 document.addEventListener('change', e => {
-  if (e.target.id === 'devName') { db.meta.deviceName = e.target.value.trim(); save(); toast('Zapisano nazwę telefonu'); }
+  const t = e.target;
+  if (t.id === 'devName') { db.meta.deviceName = t.value.trim(); save(); toast('Zapisano nazwę telefonu'); }
+  else if (t.matches('form[data-form=day] [name=date]') && F && isYmd(t.value)) dayForm(F.cid, t.value);
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.ti != null && F && F.type === 'plan') F.times[+t.dataset.ti] = t.value;
+  else if (t.matches('form[data-form=plan] [name=days]') && F) { const n = parseInt(t.value); if (n > 0) { F.days = n; renderDurs(); } }
 });
 
 /* ---------- Zapis formularzy ---------- */
 document.addEventListener('submit', e => {
-  const f = e.target; const t = f.dataset.form; if (!t) return;
+  const f = e.target, t = f.dataset.form;
+  if (!t) return;
   e.preventDefault();
   const v = Object.fromEntries(new FormData(f).entries());
+  const again = e.submitter && e.submitter.dataset.again;
   if (t === 'child') {
     const old = F.id ? get('children', F.id) : {};
     upsert('children', { ...old, id: F.id || uid(), name: v.name.trim(), birthDate: v.birthDate || '', color: F.color, notes: v.notes.trim() });
   } else if (t === 'illness') {
     if (v.endDate && v.endDate < v.startDate) return alert('Data końca nie może być wcześniejsza niż początek.');
-    const old = F.id ? get('illnesses', F.id) : {};
-    const rec = { ...old, id: F.id || uid(), childId: v.childId, title: v.title.trim(), startDate: v.startDate, notes: v.notes.trim() };
+    const old = F.id ? get('illnesses', F.id) : {}, isNew = !F.id;
+    const rec = { ...old, id: F.id || uid(), childId: F.cid, title: v.title.trim(), startDate: v.startDate, notes: v.notes.trim() };
     if (v.endDate) rec.endDate = v.endDate; else delete rec.endDate;
-    const isNew = !F.id;
     upsert('illnesses', rec);
     closeSheet();
     if (isNew) location.hash = '#/illness/' + rec.id;
     render(); toast('Zapisano'); return;
   } else if (t === 'day') {
+    const { cid } = F, date = v.date;
     let temp = null;
-    if (v.temp.trim()) {
-      temp = parseFloat(v.temp.replace(',', '.'));
-      if (!(temp >= 33 && temp <= 43)) return alert('Podaj temperaturę w °C, np. 38,5');
+    if (v.temp.trim()) { temp = num(v.temp); if (!(temp >= 33 && temp <= 43)) return alert('Podaj temperaturę w °C, np. 38,5'); }
+    const ents = cell(cid, date).e, keep = ents.length ? ents[ents.length - 1] : null;
+    const symptoms = [...F.sym.entries()].map(([name, sev]) => ({ name, sev }));
+    if (!symptoms.length && !v.notes.trim() && !keep && temp == null) { closeSheet(); return; }
+    upsert('days', { ...(keep || {}), id: keep ? keep.id : uid(), childId: cid, date, symptoms, notes: v.notes.trim() });
+    ents.forEach(x => { if (!keep || x.id !== keep.id) tomb('days', x.id); }); // scal zdublowane wpisy z tego dnia
+    if (temp != null) upsert('measurements', { id: uid(), childId: cid, at: date === today() ? nowLocal() : date + 'T12:00', type: 'temp', v1: temp, notes: '' });
+    save();
+    db.meta.lastKid = cid;
+    const msg = autoIllness(cid, date);
+    closeSheet(); render(); toast(msg || 'Zapisano'); return;
+  } else if (t === 'meas') {
+    const mt = F.mtype;
+    const rec = { ...(F.m || {}), id: F.id || uid(), childId: F.cid, at: v.at, notes: v.notes.trim() };
+    ['v1', 'v2', 'v3', 'text', 'unit'].forEach(k => delete rec[k]);
+    if (mt === 'bp') {
+      const a = num(v.v1), b = num(v.v2);
+      if (a == null || b == null) return alert('Podaj ciśnienie skurczowe i rozkurczowe.');
+      Object.assign(rec, { type: 'bp', v1: a, v2: b });
+      if (num(v.v3) != null) rec.v3 = num(v.v3);
+    } else if (MT[mt]) {
+      const a = num(v.v1);
+      if (a == null) return alert('Podaj wynik pomiaru.');
+      if (mt === 'temp' && !(a >= 33 && a <= 43)) return alert('Podaj temperaturę w °C, np. 38,5');
+      if (mt === 'spo2' && !(a >= 50 && a <= 100)) return alert('Saturacja powinna mieścić się w zakresie 50–100%.');
+      Object.assign(rec, { type: mt, v1: a });
+    } else {
+      let type = mt;
+      if (mt === 'new') {
+        const n = (v.name || '').trim();
+        if (!n) return alert('Podaj nazwę badania.');
+        type = customTypes().find(x => norm(x.slice(2)) === norm(n)) || 'c:' + n[0].toUpperCase() + n.slice(1);
+      }
+      const raw = (v.val || '').trim();
+      if (!raw) return alert('Podaj wynik.');
+      rec.type = type;
+      if (/^-?\d+([.,]\d+)?$/.test(raw)) rec.v1 = num(raw); else rec.text = raw;
+      if ((v.unit || '').trim()) rec.unit = v.unit.trim();
     }
-    const old = F.id ? get('days', F.id) : {};
-    const il = get('illnesses', F.illId);
-    upsert('days', { ...old, id: F.id || uid(), illnessId: F.illId, childId: F.childId, date: v.date, temp,
-      symptoms: [...F.sym.entries()].map(([name, sev]) => ({ name, sev })), notes: v.notes.trim() });
-    // rozszerz zakres choroby, jeśli wpis jest poza nim
-    if (il && v.date < il.startDate) upsert('illnesses', { ...il, startDate: v.date });
-    else if (il && il.endDate && v.date > il.endDate) upsert('illnesses', { ...il, endDate: v.date });
+    upsert('measurements', rec);
+    db.meta.lastMType = rec.type; db.meta.lastKid = F.cid; save();
+    if (again) { measForm(null, F.cid, null, rec.type); render(); toast('Zapisano – dodaj kolejny pomiar'); return; }
   } else if (t === 'dose') {
     const old = F.id ? get('doses', F.id) : {};
-    upsert('doses', { ...old, id: F.id || uid(), illnessId: F.illId, childId: F.childId, name: v.name.trim(), dose: v.dose.trim(), at: v.at, notes: v.notes.trim() });
+    const rec = { ...old, id: F.id || uid(), childId: F.cid, name: v.name.trim(), dose: v.dose.trim(), at: v.at, notes: v.notes.trim() };
+    if (F.planId) rec.planId = F.planId; else delete rec.planId;
+    if (F.slot) rec.slot = F.slot; else delete rec.slot;
+    upsert('doses', rec);
+    db.meta.lastKid = F.cid;
+  } else if (t === 'plan') {
+    const times = [...new Set(F.times.filter(Boolean))].sort();
+    if (F.times.length && !times.length) return alert('Podaj godziny podawania.');
+    const days = F.days ? Math.max(1, parseInt(v.days) || F.days) : 0;
+    const old = F.id ? get('plans', F.id) : {};
+    const rec = { ...old, id: F.id || uid(), childId: F.cid, name: v.name.trim(), dose: v.dose.trim(), times, startDate: v.startDate, notes: v.notes.trim() };
+    if (days) rec.days = days; else delete rec.days;
+    // dawki sprzed chwili przypisania leku (dziś) nie są wymagane
+    if (!F.id && v.startDate === today()) rec.from = localStr(new Date(Date.now() - 30 * 6e4));
+    else if (old.startDate !== v.startDate) delete rec.from;
+    upsert('plans', rec);
+    db.meta.lastKid = F.cid;
+    if (times.length && AND && AND.ensureNotifications) AND.ensureNotifications();
+    closeSheet(); render();
+    toast(times.length ? `Przypisano ${rec.name}${AND ? ' – przypomnienia włączone' : ''}` : 'Przypisano'); return;
+  } else if (t === 'paste') {
+    closeSheet(); importText(v.txt); return;
   } else if (t === 'sync-setup') {
     const url = normUrl(v.url);
     if (!url) return alert('To nie wygląda na adres bazy Firebase. Powinien wyglądać tak:\nhttps://nazwa-default-rtdb.europe-west1.firebasedatabase.app');
@@ -911,8 +1450,6 @@ document.addEventListener('submit', e => {
     const code = v.code.trim();
     if (!code.startsWith(PAIR_PREFIX)) return alert('Kod powinien zaczynać się od „ZD1:”.');
     joinWithCode(code, false); return;
-  } else if (t === 'paste') {
-    closeSheet(); importText(v.txt); return;
   }
   closeSheet(); render(); toast('Zapisano');
 });
@@ -920,7 +1457,7 @@ document.addEventListener('submit', e => {
 /* ================== Eksport / import ================== */
 function payload() {
   const data = {}; for (const c of COLS) data[c] = db[c];
-  return JSON.stringify({ app: APP_ID, version: 1, exportedAt: new Date().toISOString(), device: db.meta.deviceName || '', deviceId: db.meta.deviceId, data });
+  return JSON.stringify({ app: APP_ID, version: 2, exportedAt: new Date().toISOString(), device: db.meta.deviceName || '', deviceId: db.meta.deviceId, data });
 }
 function markExported() { db.meta.lastExport = Date.now(); db.meta.pending = 0; save(); render(); }
 async function exportData(mode) {
@@ -961,6 +1498,7 @@ function importText(txt) {
   if (!p || p.app !== APP_ID || !p.data) return alert('Ten plik nie pochodzi z aplikacji „Zdrowie dzieci”.');
   if (p.deviceId === db.meta.deviceId && !confirm('Ten plik został wyeksportowany z TEGO telefonu. Mimo to zaimportować?')) return;
   const r = merge(p.data);
+  migrate();
   db.meta.lastImport = Date.now(); save(); render();
   const from = p.device ? ` z „${p.device}”` : '';
   alert(`Import${from} zakończony.\n\nNowe wpisy: ${r.added}\nZaktualizowane: ${r.updated}\nUsunięte: ${r.deleted}` +
@@ -970,7 +1508,6 @@ $('#fileIn').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (f) importText(await f.text());
 });
-
 async function copyText(text, msg) {
   if (AND) { AND.copyText(text); return toast(msg); }
   try { await navigator.clipboard.writeText(text); toast(msg); } catch (e) { prompt('Skopiuj:', text); }
@@ -979,31 +1516,26 @@ async function copyText(text, msg) {
 /* ---------- Udostępnianie podsumowania choroby ---------- */
 async function shareIllness(id) {
   const il = get('illnesses', id); if (!il) return;
-  const k = get('children', il.childId);
-  const lines = [`${k ? k.name : ''} — ${il.title}`, `${fmtD(il.startDate)} – ${il.endDate ? fmtD(il.endDate) : 'trwa'} (${dni(illLen(il))})`];
+  const cid = il.childId;
+  const lines = [`${kidName(cid)} — ${illTitle(il)}`, `${fmtD(il.startDate)} – ${il.endDate ? fmtD(il.endDate) : 'trwa'} (${dni(illLen(il))})`];
   if (il.notes) lines.push('Notatki: ' + il.notes);
   lines.push('', 'PRZEBIEG:');
-  const dates = new Set([...daysOf(id).map(d => d.date), ...dosesOf(id).map(d => d.at.slice(0, 10))]);
-  for (const d of [...dates].sort()) {
+  for (const d of illRange(il)) {
+    const c = cell(cid, d), syms = effSyms(cid, d).filter(s => s.sev > 0), notes = dayNotes(cid, d);
+    if (!syms.length && !notes.length && !c.m.length && !c.d.length) continue;
     lines.push(`• ${fmtWD(d)} (dzień ${diffDays(il.startDate, d) + 1})`);
-    for (const e of daysOf(id).filter(x => x.date === d)) {
-      const parts = [];
-      if (e.temp) parts.push('temp. ' + fmtTemp(e.temp));
-      if ((e.symptoms || []).length) parts.push(e.symptoms.map(s => `${s.name} ${s.sev}/5`).join(', '));
-      if (parts.length) lines.push('  ' + parts.join('; '));
-      if (e.notes) lines.push('  ' + e.notes);
-    }
-    const ms = dosesOf(id).filter(x => x.at.startsWith(d)).sort((a, b) => a.at.localeCompare(b.at));
-    if (ms.length) lines.push('  Leki: ' + ms.map(m => `${m.at.slice(11, 16)} ${m.name}${m.dose ? ' ' + m.dose : ''}`).join(', '));
+    if (syms.length) lines.push('  Objawy: ' + syms.map(s => `${s.name} ${s.sev}/5`).join(', '));
+    notes.forEach(n => lines.push('  ' + n));
+    if (c.m.length) lines.push('  Pomiary: ' + c.m.map(m => `${m.at.slice(11, 16)} ${mtLabel(m.type)} ${mVal(m)} ${mUnit(m)}`.trim()).join('; '));
+    if (c.d.length) lines.push('  Leki: ' + c.d.map(m => `${m.at.slice(11, 16)} ${m.name}${m.dose ? ' ' + m.dose : ''}`).join(', '));
   }
   lines.push('', 'Skala nasilenia: 1 – bardzo łagodne … 5 – bardzo silne');
   const text = lines.join('\n');
-  if (AND) { AND.shareText(il.title, text); return; }
-  if (navigator.share) { try { await navigator.share({ title: il.title, text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  if (AND) { AND.shareText(illTitle(il), text); return; }
+  if (navigator.share) { try { await navigator.share({ title: illTitle(il), text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(text); toast('Podsumowanie skopiowane do schowka'); }
   catch (e) { alert(text); }
 }
-
 /* ================== Synchronizacja na żywo (Firebase Realtime Database) ==================
    Każdy rekord jest szyfrowany na telefonie (AES-GCM) kluczem z kodu parowania.
    Serwer przechowuje tylko: families/<id rodziny>/<kolekcja>/<id rekordu> = { v: szyfrogram, t: czas zmiany }.
@@ -1018,7 +1550,7 @@ const FIREBASE_RULES = `{
         ".read": "$fid.length >= 40",
         ".write": "$fid.length >= 40",
         "$col": {
-          ".validate": "$col.matches(/^(children|illnesses|days|doses)$/)",
+          ".validate": "$col.matches(/^[a-z]{2,20}$/)",
           "$id": {
             ".validate": "newData.hasChildren(['v', 't']) && newData.child('v').isString() && newData.child('v').val().length < 100000 && newData.child('t').isNumber()"
           }
@@ -1155,7 +1687,7 @@ async function flush() {
     }
     if (Object.keys(body).length) {
       const res = await fetch(syncBase() + '.json', { method: 'PATCH', body: JSON.stringify(body) });
-      if (res.status === 401 || res.status === 403) { setSync('error', 'Serwer odmówił zapisu – sprawdź reguły bazy w Firebase.'); return; }
+      if (res.status === 401 || res.status === 403) { setSync('error', 'Serwer odmówił zapisu – wklej aktualne reguły bazy w Firebase (przycisk „Kopiuj reguły bazy” poniżej) i kliknij Opublikuj.'); return; }
       if (!res.ok) throw new Error('HTTP ' + res.status);
     }
     // usuń z kolejki tylko to, co nie zmieniło się w trakcie wysyłania
@@ -1205,15 +1737,69 @@ async function joinWithCode(code, ask) {
   catch (e) { alert(e.message); }
 }
 
+Object.assign(A, {
+  'sync-setup': () => {
+    F = { type: 'sync-setup' };
+    openSheet(`<h3>Pierwsza konfiguracja</h3>
+      <p class="small muted" style="margin-top:0">Robisz to tylko raz, na jednym telefonie. Drugi telefon połączysz potem kodem.</p>
+      <details class="help" open><summary>Jak założyć darmową bazę (ok. 5 minut)</summary><ol>
+      <li>Wejdź na <b>console.firebase.google.com</b> i zaloguj się kontem Google.</li>
+      <li><b>Utwórz projekt</b> (dowolna nazwa, np. „zdrowie-dzieci”; Google Analytics możesz wyłączyć).</li>
+      <li>W menu po lewej: <b>Kompilacja → Realtime Database → Utwórz bazę danych</b>. Lokalizacja: <b>Belgia (europe-west1)</b>, tryb: <b>zablokowany</b>.</li>
+      <li>W zakładce <b>Reguły</b> zastąp całą treść regułami z przycisku poniżej i kliknij <b>Opublikuj</b>.<br>
+        <button type="button" class="btn sm" style="margin-top:6px" data-action="sync-copy-rules">📋 Kopiuj reguły</button></li>
+      <li>W zakładce <b>Dane</b> skopiuj adres bazy (zaczyna się od https:// i kończy na <i>firebasedatabase.app</i>) i wklej go poniżej.</li></ol></details>
+      <form data-form="sync-setup"><label class="f">Adres bazy danych <input name="url" required inputmode="url" autocomplete="off" placeholder="https://…firebasedatabase.app"></label>
+      <div class="sheet-actions"><span class="sp"></span><button type="button" class="btn" data-action="close">Anuluj</button><button class="btn primary" type="submit">Połącz</button></div></form>`);
+  },
+  'sync-copy-rules': () => copyText(FIREBASE_RULES, 'Reguły skopiowane – wklej je w Firebase'),
+  'sync-join': () => {
+    F = { type: 'sync-join' };
+    openSheet(`<h3>Połącz z drugim telefonem</h3><form data-form="sync-join">
+      <p class="small muted" style="margin-top:0">Na telefonie, który już ma włączoną synchronizację: <b>Wymiana danych → Połącz kolejny telefon</b> i wyślij kod tutaj (np. WhatsAppem). Potem wklej go poniżej.</p>
+      <textarea class="inp code" name="code" required placeholder="ZD1:…"></textarea>
+      <p class="small muted">Dane z obu telefonów zostaną połączone – nic nie zginie.</p>
+      <div class="sheet-actions"><span class="sp"></span><button type="button" class="btn" data-action="close">Anuluj</button><button class="btn primary" type="submit">Połącz</button></div></form>`);
+  },
+  'sync-code': () => {
+    const code = pairCode();
+    openSheet(`<h3>Kod parowania</h3>
+      <p class="small muted" style="margin-top:0">Wyślij ten kod na drugi telefon i tam wybierz <b>Wymiana danych → Mam kod z drugiego telefonu</b>.
+      W aplikacji na Androida wystarczy też udostępnić kod bezpośrednio do „Zdrowie dzieci”.</p>
+      <textarea class="inp code" readonly>${esc(code)}</textarea>
+      <p class="small" style="color:var(--danger)">⚠️ Kod daje pełny dostęp do danych dzieci – wysyłaj go tylko do zaufanej osoby.</p>
+      <div class="sheet-actions"><button type="button" class="btn" data-action="close">Zamknij</button><span class="sp"></span>
+      <button type="button" class="btn" data-action="sync-copy-code">Kopiuj</button><button type="button" class="btn primary" data-action="sync-share-code">Wyślij</button></div>`);
+  },
+  'sync-copy-code': () => copyText(pairCode(), 'Kod skopiowany'),
+  'sync-share-code': async () => {
+    const code = pairCode();
+    if (AND) return AND.shareText('Kod parowania – Zdrowie dzieci', code);
+    if (navigator.share) { try { await navigator.share({ text: code }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    copyText(code, 'Kod skopiowany');
+  },
+  'sync-off': () => {
+    if (!confirm('Wyłączyć synchronizację na tym telefonie? Dane zostaną na telefonie, ale zmiany przestaną być przesyłane.')) return;
+    stopStream(); delete db.meta.sync; delete db.meta.dirty; syncKey = null; save(); setSync('off'); render();
+  },
+});
+
 /* ================== Start ================== */
+migrate();
 render();
 updateSyncUI();
 if (db.meta.sync) startSync();
+pullGiven();
+pushReminders();
 window.addEventListener('online', () => { if (db.meta.sync && (!es || es.readyState === 2)) startSync(); else scheduleFlush(0); });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && db.meta.sync) { if (!es || es.readyState === 2) startSync(); else scheduleFlush(0); }
+  if (document.visibilityState !== 'visible') return;
+  pullGiven();
+  if (db.meta.sync) { if (!es || es.readyState === 2) startSync(); else scheduleFlush(0); }
+  if ($('#sheet').classList.contains('hidden')) render();
 });
-setInterval(() => { if ($('#sheet').classList.contains('hidden')) render(); }, 60000); // odświeżanie „x min temu”
+setInterval(() => { pullGiven(); browserReminders(); }, 20000);
+setInterval(() => { if ($('#sheet').classList.contains('hidden')) render(); }, 60000); // odświeżanie „x min temu”, statusów leków
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if (!AND && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

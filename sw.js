@@ -1,5 +1,5 @@
 // Service worker: aplikacja działa offline. Zmień numer wersji przy każdej aktualizacji plików.
-const CACHE = 'zdrowie-dzieci-v2';
+const CACHE = 'zdrowie-dzieci-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

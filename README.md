@@ -1,18 +1,22 @@
 # Zdrowie dzieci – dziennik chorób 🩺
 
-Aplikacja na telefon – plik APK na Androida albo aplikacja webowa (PWA) instalowana z przeglądarki na ekran główny (także iPhone) do notowania:
+Aplikacja na telefon – plik APK na Androida albo aplikacja webowa (PWA) instalowana z przeglądarki na ekran główny (także iPhone).
 
-- **chorób** każdego z dzieci (co, od kiedy do kiedy, notatki/diagnoza),
-- **objawów dzień po dniu** wraz z **oceną nasilenia w skali 1–5** (1 – bardzo łagodne … 5 – bardzo silne) i najwyższą temperaturą,
-- **podanych leków** z dokładną godziną i dawką (szybki wybór wcześniej podawanych leków, „Podaj znów”, informacja ile czasu minęło od ostatniej dawki).
+### Co można notować
 
-Wgląd w historię:
-
-- wykres nasilenia objawów i temperatury w trakcie choroby,
-- przebieg „dzień po dniu” – objawy i leki z każdego dnia razem,
-- roczny kalendarz chorób każdego dziecka i statystyki z ostatnich 12 miesięcy,
-- historia wszystkich chorób z filtrem po dziecku,
-- przycisk „Udostępnij” – tekstowe podsumowanie choroby (np. dla lekarza).
+- **Objawy dzień po dniu** z oceną nasilenia **0–5** (0 – minęło, 1 – bardzo łagodne … 5 – bardzo silne) oraz notatkę „co się działo”.
+  Objawy przechodzą na kolejny dzień; objaw ustawiony na 0 następnego dnia już się nie pojawia.
+- **Choroba tworzy się sama:** następnego dnia aplikacja pyta *„Czy objawy nadal występują?”*.
+  „Nie” – zostaje tylko jeden dzień z objawami. „Tak” + ocena nasilenia – zapisuje się choroba liczona wstecz od pierwszego dnia objawów.
+  Gdy objawy miną („Nie, minęły” albo wszystko na 0), choroba się kończy. Nazwa choroby jest opcjonalna (można dodać ręcznie, np. „Angina”).
+- **Pomiary / badania** – kilka razy dziennie, niezależnie od choroby: saturacja, ciśnienie (+ tętno), temperatura, tętno
+  albo **dowolne własne badanie** (nazwa, jednostka, wynik liczbowy lub opisowy). Widok „Pomiary” z wykresami.
+- **Przypisane leki** – niezależnie od choroby (np. profilaktycznie): dawka, ile razy dziennie i o których godzinach,
+  na ile dni albo **do odwołania**. W APK przychodzą **przypomnienia na telefon** z przyciskiem „Podano ✓”.
+- **Podane leki** – z dokładną godziną (także leki doraźne).
+- **Kalendarz wszystkich dzieci** – kropki w kolorach dzieci (obwódka = nasilenie objawów), 💊 leki, 📈 pomiary.
+  Kliknięcie dnia pokazuje u każdego dziecka objawy, notatki, pomiary, leki wg planu i podane leki.
+- Historia chorób, roczny kalendarz każdego dziecka, „Udostępnij” – tekstowe podsumowanie choroby (np. dla lekarza).
 
 ## Synchronizacja na żywo między telefonami ⚡
 
@@ -32,7 +36,9 @@ Pośrednikiem jest darmowa baza **Firebase Realtime Database** (Google). Każdy 
 6. Aplikacja pokaże **kod parowania** → **Wyślij** go na drugi telefon; tam **Wymiana danych → Mam kod z drugiego telefonu** → wklej → **Połącz**
    (w APK wystarczy udostępnić kod bezpośrednio do aplikacji „Zdrowie dzieci”).
 
-Dane, które były już na obu telefonach, zostaną połączone. W nagłówku widać stan: *na żywo* / *offline* / *błąd*.
+Dane, które były już na obu telefonach, zostaną połączone.
+
+> Jeśli baza była skonfigurowana z wersją 1.1, wklej w Firebase **nowe reguły** (poniżej lub przycisk „Kopiuj reguły bazy” w zakładce Dane) – stare nie przepuszczają pomiarów i przypisanych leków. W nagłówku widać stan: *na żywo* / *offline* / *błąd*.
 
 ```json
 {
@@ -44,7 +50,7 @@ Dane, które były już na obu telefonach, zostaną połączone. W nagłówku wi
         ".read": "$fid.length >= 40",
         ".write": "$fid.length >= 40",
         "$col": {
-          ".validate": "$col.matches(/^(children|illnesses|days|doses)$/)",
+          ".validate": "$col.matches(/^[a-z]{2,20}$/)",
           "$id": {
             ".validate": "newData.hasChildren(['v', 't']) && newData.child('v').isString() && newData.child('v').val().length < 100000 && newData.child('t').isNumber()"
           }
@@ -81,6 +87,9 @@ Gotowy plik: [`apk/zdrowie-dzieci.apk`](apk/zdrowie-dzieci.apk) – nie wymaga i
 3. Gotowe – ikona „Zdrowie dzieci” pojawi się na ekranie głównym.
 
 W wersji APK:
+- **przypomnienia o lekach** o wyznaczonych godzinach (także przy zamkniętej aplikacji i po restarcie telefonu), z przyciskiem „Podano ✓”;
+  przy pierwszym przypisaniu leku Android zapyta o zgodę na powiadomienia. Na niektórych telefonach (np. Xiaomi, Huawei, Samsung)
+  warto wyłączyć dla aplikacji „optymalizację baterii”, żeby przypomnienia przychodziły punktualnie,
 - **Wyślij plik** otwiera systemowe „Udostępnij” (WhatsApp, Messenger, e-mail, Bluetooth…),
 - otrzymany plik `.json` można otworzyć bezpośrednio („Otwórz za pomocą → Zdrowie dzieci”) – import uruchomi się sam,
 - **Zapisz plik** pozwala wybrać folder na telefonie, przycisk Wstecz działa jak w zwykłej aplikacji.
